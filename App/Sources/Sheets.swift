@@ -280,7 +280,8 @@ struct SoldSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         let thing = desk.thing(store), found = market.found[thing.id], usual = found?.usual(for: thing)
-        let sold = (found?.sold ?? []).filter { $0.price > 0 }.sorted { ($0.day, $0.id) > ($1.day, $1.id) }.map { (sale: $0, out: LeftOut.reason($0, for: thing)) }
+        let wanted = LeftOut.Wanted(Search.words(thing))
+        let sold = (found?.sold ?? []).filter { $0.price > 0 }.sorted { ($0.day, $0.id) > ($1.day, $1.id) }.map { (sale: $0, out: LeftOut.reason($0, for: thing, wanted)) }
         let counted = sold.filter { $0.out == nil }, left = sold.filter { $0.out != nil }
         NavigationStack {
             List {

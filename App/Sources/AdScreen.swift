@@ -92,7 +92,7 @@ struct AdPage: View {
         return VStack(alignment: .leading, spacing: 4) {
             Field(name: "My highest bid", symbol: "hand.raised.fill", colour: Theme.results) {
                 HStack(spacing: 8) {
-                    NumberField(name: "My highest bid", prompt: "Not known", value: Binding(get: { store.mark(hit, of: thing.id)?.bidMost ?? hit.bidMost }, set: { v in store.mark(hit, of: thing.id) { $0.bidMost = v } })).accessibilityIdentifier("ad-bid")
+                    NumberField(name: "My highest bid", prompt: own == nil ? hit.bidMost.map { Money.text($0).replacingOccurrences(of: "\u{00A0}kr", with: "") } ?? "Not known" : "", value: Binding(get: { store.mark(hit, of: thing.id)?.bidMost }, set: { v in store.mark(hit, of: thing.id) { $0.bidMost = v } })).accessibilityIdentifier("ad-bid")
                     Text("kr").foregroundStyle(.secondary)
                     if own != nil { Button { store.mark(hit, of: thing.id) { $0.bidMost = nil } } label: { Label("Work it out", systemImage: "arrow.uturn.backward") }.buttonStyle(SoftButton(colour: Theme.new)).accessibilityIdentifier("ad-bid-reset") }
                 }
@@ -201,7 +201,7 @@ struct LetterSheet: View {
     private func write() {
         let t = desk.thing(store), f: Find? = if case .find(let id) = hit.source { store.data.find(id) } else { nil }
         let words = hit.title + " " + hit.about
-        text = kind == .offer ? Letter.offer(title: hit.title, kr: sum, meets: f?.meets != false)
+        text = kind == .offer ? Letter.offer(title: hit.title, kr: sum, meets: f?.meets == true)
             : Letter.questions(title: hit.title, missing: hit.questions, pays: f != nil && f!.knownSeller != .shop && [.open, .unsaid, .first].contains(f!.payment), wishes: Search.wishes(t).filter { !hit.has.contains($0) }, hasPrice: hit.price != nil || hit.bid != nil, fault: hit.fault,
                                cheap: hit.price.flatMap { p in usual.map { Double(p) < Double($0.price) * 0.6 } } ?? false, year: t.yearFrom != nil && words.range(of: #"\b(19|20)\d{2}\b"#, options: .regularExpression) == nil)
     }

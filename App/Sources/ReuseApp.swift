@@ -170,6 +170,8 @@ final class Desk: ObservableObject {
         return touched ? draft : store.data.liveThings.first ?? draft
     }
     func isKept(_ store: Store) -> Bool { store.data.thing(thing(store).id) != nil }
+    /// What he sees is what he is on: an item that arrives from another device never takes its place under an open page.
+    func pin(_ store: Store) { if current == nil, !isNew, !touched { let id = thing(store).id; if store.data.thing(id) != nil { current = id } } }
     func pick(_ id: String) { isNew = false; current = id; hintPaste = false }
     /// A new item starts with the sites used last.
     func newThing(_ store: Store) { draft = Thing(sites: store.data.lastSites); touched = false; isNew = true; tab = .item; askWords += 1 }
@@ -264,7 +266,7 @@ struct RootView: View {
             .tint(Color.accentColor)
             #endif
             .notSavedAlert(onSheet: false)
-            .overlay(alignment: .bottom) { UndoBar().padding(.bottom, showsItemAlone ? 64 : 14) }
+            .overlay(alignment: .bottom) { if desk.sheet == nil { UndoBar().padding(.bottom, showsItemAlone ? 64 : 14) } }
             .sheet(item: $desk.sheet) { SheetContent(sheet: $0) }
             .confirmationDialog("Remove “\(desk.thing(store).title)”?", isPresented: $desk.askRemove, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) { desk.remove(store, market) }
@@ -277,14 +279,16 @@ struct RootView: View {
                 desk.settle(store); store.firstScreenShown(); paragon.look(); openForPictures(); welcome(); takeShares()
             }
             // Shared ads wait until this device's items are read.
-            .onChange(of: store.fileState) { welcome(); takeShares() }
+            .onChange(of: store.fileState) { welcome(); shareItems(store.data.liveThings.map { Shared.Item(id: $0.id, title: $0.title) }); takeShares() }
+            // The sales and sellers of the item he has open come after a check of all.
+            .onChange(of: market.checking) { _, now in if now == nil, !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
             .onChange(of: store.data.liveThings.map { Shared.Item(id: $0.id, title: $0.title) }, initial: true) { _, items in shareItems(items) }
             .onChange(of: desk.sheet) { _, open in if open == nil { takeShares() } }
             #if os(macOS)
             // Quitting the Mac app changes no phase: the last letters are written here.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.flush() }
             #endif
-            .onChange(of: desk.thing(store).id, initial: true) { _, id in market.recall(id); if !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
+            .onChange(of: desk.thing(store).id, initial: true) { _, id in desk.pin(store); market.recall(id); if !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
             .onChange(of: desk.tab) { _, tab in if tab == .results { desk.arrive(store, market) } }
             // A new key, or the internet is back.
             .onChange(of: market.ready) { if !showsItemAlone || desk.tab == .results { desk.arrive(store, market, byItself: true) } }
@@ -352,6 +356,8 @@ struct RootView: View {
                     guard store.addThing(t) else { return }
                     target = t.id
                 }
+                // The same ad shared twice stays one.
+                if let link = r.link, store.data.finds(of: target!).contains(where: { $0.link == link }) { last = target; Shared.remove(s.id); continue }
                 var f = Find(id: id, thingID: target!)
                 f.take(r, sites: store.data)
                 guard store.saveFind(f) else { return }
@@ -359,7 +365,7 @@ struct RootView: View {
             }
             Shared.remove(s.id)
         }
-        if let last { desk.pick(last); desk.tab = .results; store.say("\(count(added, "shared ad")) added") }
+        if let last { desk.pick(last); desk.tab = .results; store.say(added == 0 ? "This ad is on your list already" : "\(count(added, "shared ad")) added") }
         #endif
     }
 

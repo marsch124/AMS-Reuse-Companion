@@ -17,30 +17,42 @@ public extension Record {
         var r = self
         let at = old.map { max(now, $0.meta.modifiedAt.addingTimeInterval(0.001).toMillisecond) } ?? now
         let mine = parts, before = old?.parts ?? [:]
-        r.meta.fields = (old?.meta.fields ?? [:]).merging(meta.fields) { max($0, $1) }
+        if let old {
+            var m = old.meta; m.move(to: at)
+            r.meta.fields = m.fields.merging(meta.fields) { max($0, $1) }
+        }
         for k in Set(mine.keys).union(before.keys) where mine[k] != before[k] { r.meta.fields[k] = at }
-        r.meta.modifiedAt = at
+        r.meta.modifiedAt = at; r.meta.stampedAt = at
         return r
     }
     /// Every field counts as changed now: what is put back from a safety copy holds against any device.
     func stampedWhole(over old: Self?, now: Date) -> Self {
         var r = self
         for k in Set(parts.keys).union(old?.parts.keys ?? [:].keys).union(old?.meta.fields.keys ?? [:].keys) { r.meta.fields[k] = now }
-        r.meta.modifiedAt = now
+        r.meta.fields[Meta.all] = now
+        r.meta.modifiedAt = now; r.meta.stampedAt = now
         return r
     }
 }
 
-/// `winner` is the newer record. Of each field the later change stays; whether the record is removed is the newer one's word.
+/// `winner` is the newer record. When a device on 0.2 made it, it stays whole, as 0.2 itself does it. Else: of each field the later change stays; whether the record is removed is the newer one's word.
 func mergedFields<T: Record>(_ winner: T, _ other: T) -> T {
+    guard !winner.meta.isOldChange else { return winner }
     let a = winner.parts, b = other.parts
     var out = a, times = winner.meta.fields
-    for (k, t) in other.meta.fields where t > times[k] ?? .distantPast { times[k] = t; out[k] = b[k] }
+    let whole = [winner.meta.fields[Meta.all], other.meta.fields[Meta.all]].compactMap { $0 }.max()
+    // With a time for "all fields" on either side, every field needs its own answer; else only those with a time.
+    let keys = whole == nil ? Set(other.meta.fields.keys) : Set(a.keys).union(b.keys).union(times.keys).union(other.meta.fields.keys).subtracting([Meta.all])
+    for k in keys {
+        let mine = winner.meta.changed(k), its = other.meta.changed(k)
+        if (its ?? .distantPast) > (mine ?? .distantPast) { times[k] = its; out[k] = b[k] } else if let mine { times[k] = mine }
+    }
+    times[Meta.all] = whole
     guard times != winner.meta.fields || out != a else { return winner }
     var meta = winner.meta
     meta.fields = times
     // Neither device has seen this mixture yet: it is newer than both, also for a device on an older version.
-    if out != a { meta.modifiedAt = max(winner.meta.modifiedAt, other.meta.modifiedAt).addingTimeInterval(0.001).toMillisecond }
+    if out != a { meta.modifiedAt = max(winner.meta.modifiedAt, other.meta.modifiedAt).addingTimeInterval(0.001).toMillisecond; meta.stampedAt = meta.modifiedAt }
     out["id"] = .string(winner.id)
     guard let d = try? JSONEncoder.line.encode(meta), let m = try? JSONDecoder().decode(JSONValue.self, from: d) else { return winner }
     out["meta"] = m
@@ -84,7 +96,7 @@ public extension ReuseData {
     }
     /// Puts back everything of one removal. An ad whose item was removed another time brings its item with it.
     mutating func putBack(_ at: Date, now: Date = .stamp) {
-        func back<T: Record>(_ r: inout T) { r.meta.modifiedAt = max(now, r.meta.modifiedAt.addingTimeInterval(0.001).toMillisecond); r.meta.deletedAt = nil }
+        func back<T: Record>(_ r: inout T) { r.meta.move(to: max(now, r.meta.modifiedAt.addingTimeInterval(0.001).toMillisecond)); r.meta.deletedAt = nil }
         var owners = Set<String>()
         for i in finds.indices where finds[i].meta.deletedAt == at { back(&finds[i]); owners.insert(finds[i].thingID) }
         for i in things.indices where things[i].meta.deletedAt == at || (things[i].isRemoved && owners.contains(things[i].id)) { back(&things[i]) }
@@ -93,7 +105,7 @@ public extension ReuseData {
     }
     /// Removes records with one and the same moment, so they can be put back together.
     mutating func remove(things t: Set<String> = [], finds f: Set<String> = [], sites s: Set<String> = [], now: Date = .stamp) {
-        func gone<T: Record>(_ r: inout T) { r.meta.deletedAt = now; r.meta.modifiedAt = max(now, r.meta.modifiedAt.addingTimeInterval(0.001).toMillisecond) }
+        func gone<T: Record>(_ r: inout T) { r.meta.deletedAt = now; r.meta.move(to: max(now, r.meta.modifiedAt.addingTimeInterval(0.001).toMillisecond)) }
         for i in things.indices where t.contains(things[i].id) && !things[i].isRemoved { gone(&things[i]) }
         for i in finds.indices where (f.contains(finds[i].id) || t.contains(finds[i].thingID)) && !finds[i].isRemoved { gone(&finds[i]) }
         for i in sites.indices where s.contains(sites[i].id) && !sites[i].isRemoved { gone(&sites[i]) }

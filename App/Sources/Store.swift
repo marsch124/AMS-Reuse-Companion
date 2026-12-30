@@ -667,7 +667,7 @@ final class Store: ObservableObject {
     func mark(_ hit: Hit, of thingID: String, _ body: (inout Mark) -> Void) -> Bool {
         guard data.thing(thingID) != nil else { return false }
         return saveMark(Mark.id(thingID, hit.id)) { m in
-            if !hit.isAway { m.title = hit.title; m.price = hit.price; m.link = hit.link; m.picture = hit.picture ?? ""; m.seller = hit.seller }
+            if !hit.isAway { m.title = hit.title; m.price = hit.price; m.link = hit.link; m.picture = hit.picture ?? ""; m.seller = hit.seller; if !hit.checking { m.risk = hit.risk.level.rawValue } }
             let stood = m.stand
             body(&m)
             if m.stand != stood { m.standAt = m.stand.isEmpty ? nil : .stamp }

@@ -31,7 +31,7 @@ final class ReuseUITests: XCTestCase {
         let title = el(app, "find-title")
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         title.tap(); title.typeText("Lamp from a neighbour")
-        el(app, "find-price").tap(); el(app, "find-price").typeText("500")
+        el(app, "find-price").tap(); el(app, "find-price").typeText("8500")
         el(app, "find-save").tap()
         XCTAssertTrue(el(app, "results-count").waitForExistence(timeout: 10))
         XCTAssertTrue(el(app, "results-count").label.contains("3 results"), el(app, "results-count").label)

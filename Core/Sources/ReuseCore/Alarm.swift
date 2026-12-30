@@ -9,30 +9,33 @@ public struct Alarm: Equatable, Hashable, Sendable {
     public var reason: String { "The ad says “\(quote)”" }
 
     private static let patterns: [(String, Kind)] = [
-        (#"(?:swisha|swish|betala|betalar|betalas|betalning|skicka)(?: \w+){0,2} (?:handpenning|deposition|i förskott|i förväg|först|innan)\w*"#, .payFirst),
+        (#"(?:swisha|swish|betala|betalar|betalas|betalning|skicka pengar\w*)(?: \w+){0,2} (?:handpenning|deposition|i förskott|i förväg|först|innan)\w*"#, .payFirst),
         (#"\w*(?:handpenning|förskottsbetalning|förskott)\w*"#, .payFirst),
         (#"(?:pay|payment|paid)(?: \w+){0,2} (?:first|in advance|upfront|up front)"#, .payFirst),
-        (#"\bdeposit\b"#, .payFirst),
+        (#"\b(?:deposit|deposition\w*)\b"#, .payFirst),
         (#"\b(?:bankid|bank-id|presentkort|gift ?cards?|western union|bitcoin|krypto\w*|crypto\w*)\b"#, .oddMoney),
         (#"\b(?:whatsapp|whats app|telegram)\b"#, .outside),
-        (#"\b(?:befinner mig utomlands|jag är utomlands|är utomlands|i am abroad|i'm abroad|currently abroad)\b"#, .away),
+        (#"\b(?:befinner mig utomlands|jag är utomlands|är utomlands|(?:bor|jobbar|arbetar|reser) utomlands|i am abroad|i'm abroad|currently abroad)\b"#, .away),
     ]
+    /// "Verifierad med BankID" is how a site knows its sellers; it asks him for nothing.
+    private static let proof = ["verifier", "legitimer", "identifier", "inlogg", "verified"]
+    private static let compiled: [(NSRegularExpression, Kind)] = patterns.compactMap { p, k in (try? NSRegularExpression(pattern: p, options: .caseInsensitive)).map { ($0, k) } }
     private static let no: Set<String> = ["ingen", "inget", "inga", "inte", "ej", "aldrig", "utan", "no", "not", "never", "without", "don't"]
     /// The heaviest first; each kind once.
     public static func found(_ text: String) -> [Alarm] {
         var out: [Alarm] = []
-        for (p, kind) in patterns where !out.contains(where: { $0.kind == kind }) {
-            guard let re = try? NSRegularExpression(pattern: p, options: .caseInsensitive) else { continue }
+        for (re, kind) in compiled where !out.contains(where: { $0.kind == kind }) {
             for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard let r = Range(m.range, in: text) else { continue }
-                // Only the same sentence can deny it.
-                let before = text[..<r.lowerBound].split(maxSplits: .max, omittingEmptySubsequences: false) { ".!?\n;".contains($0) }.last ?? ""
+                // Only the same part of the sentence can deny it: "ingen frakt, swisha handpenning" asks for money.
+                let before = text[..<r.lowerBound].suffix(120).split(maxSplits: .max, omittingEmptySubsequences: false) { ".!?\n;,".contains($0) }.last ?? ""
                 func words(_ s: some StringProtocol) -> [String] { s.lowercased().split { !$0.isLetter && $0 != "'" }.map(String.init) }
                 let after = text[r.upperBound...].prefix(20).split(omittingEmptySubsequences: false) { ".!?\n;,".contains($0) }.first ?? ""
                 var near = Array(words(before).suffix(4))
                 near += words(text[r])
                 near += words(after).prefix(2)
                 if near.contains(where: no.contains) { continue }
+                if words(text[r]).contains("bankid"), words(before).suffix(4).contains(where: { w in proof.contains { w.hasPrefix($0) } }) { continue }
                 out.append(Alarm(quote: String(text[r]).trimmed, kind: kind))
                 break
             }

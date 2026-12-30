@@ -12,7 +12,13 @@ struct MyListSheet: View {
     @State private var lines: [String: Line] = [:]
 
     private struct Line: Equatable { var best: Int?; var ads: Int; var at: Date? }
-    private struct Input: Equatable { var things: [Thing]; var finds: [Find]; var marks: [Mark]; var found: [String: Date]; var count: [String: Int] }
+    private struct Input: Equatable { var thing: Thing; var finds: [Find]; var marks: [String: Mark]; var at: Date?; var count = 0 }
+    private func inputs(_ things: [Thing]) -> [String: Input] {
+        Dictionary(uniqueKeysWithValues: things.map { t in
+            let f = market.found[t.id]
+            return (t.id, Input(thing: t, finds: store.data.finds(of: t.id), marks: store.data.marks(of: t.id), at: f?.at, count: (f?.listings.count ?? 0) + (f?.details?.count ?? 0)))
+        })
+    }
 
     var body: some View {
         let things = store.data.liveThings, now = desk.thing(store).id
@@ -45,7 +51,10 @@ struct MyListSheet: View {
         .overlay(alignment: .bottom) { UndoBar().padding(.bottom, 14) }
         .macSheet().screenID("list-sheet")
         .onAppear { things.forEach { market.recall($0.id) } }
-        .onChange(of: Input(things: things, finds: store.data.finds, marks: store.data.marks, found: market.found.mapValues(\.at), count: market.found.mapValues { $0.listings.count + $0.sold.count + ($0.details?.count ?? 0) }), initial: true) { _, _ in lines = Dictionary(uniqueKeysWithValues: things.map { ($0.id, line($0)) }) }
+        // Only the lines of items that changed are made again.
+        .onChange(of: inputs(things), initial: true) { old, new in
+            for t in things where lines[t.id] == nil || old[t.id] != new[t.id] { lines[t.id] = line(t) }
+        }
         .confirmationDialog("Remove “\(removing?.title ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { t in
             Button("Remove", role: .destructive) { desk.remove(store, market, t.id) }
             Button("Cancel", role: .cancel) {}

@@ -506,7 +506,7 @@ final class Market: ObservableObject {
                 checking = t.id
                 recall(t.id)
                 if isTest { if found[t.id] == nil { found[t.id] = Market.sample(words: Search.words(t), from: t.interval.from, to: t.interval.to) } }
-                else if let key, !(await check(t, key)) { break }
+                else { guard let key, await check(t, key) else { break } }
                 checked.insert(t.id)
             }
             checking = nil

@@ -34,7 +34,7 @@ public enum DataGuard {
             for i in list.indices { list[i] = list[i].stampedWhole(over: old[list[i].id], now: now); if !list[i].isRemoved { back += 1 } }
             for var r in current[keyPath: path] where !inCopy.contains(r.id) {
                 if !r.isRemoved { removed += 1; r.meta.deletedAt = now }
-                r.meta.modifiedAt = now
+                r.meta.move(to: now)
                 list.append(r)
             }
             out[keyPath: path] = list

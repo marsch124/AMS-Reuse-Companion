@@ -14,23 +14,37 @@ public struct Meta: Codable, Equatable, Sendable {
     public var deletedAt: Date?
     /// When each field was last changed (since 0.3), so that two devices' changes to different fields both stay.
     public var fields: [String: Date] = [:]
+    /// The moment of the last change by a version that keeps `fields`. Not the same as `modifiedAt` = a device on 0.2 changed it since.
+    public var stampedAt: Date?
     public var extra: Extra = [:]
-    public init(now: Date = .stamp) { createdAt = now; modifiedAt = now; deletedAt = nil }
-    enum CodingKeys: String, CodingKey, CaseIterable { case createdAt, modifiedAt, deletedAt, fields }
+    public init(now: Date = .stamp) { createdAt = now; modifiedAt = now; deletedAt = nil; stampedAt = now }
+    /// Changed last by 0.2, which cannot say which fields it changed.
+    public var isOldChange: Bool { stampedAt != modifiedAt }
+    /// All fields without a time of their own.
+    public static let all = "*"
+    /// When a field was last changed, as far as anybody knows.
+    public func changed(_ field: String) -> Date? { fields[field] ?? fields[Meta.all] }
+    /// Every change goes through here. What 0.2 changed before counts, field by field, as changed at that moment.
+    public mutating func move(to at: Date) {
+        if isOldChange { let old = modifiedAt; fields = fields.mapValues { max($0, old) }; fields[Meta.all] = old }
+        modifiedAt = at; stampedAt = at
+    }
+    enum CodingKeys: String, CodingKey, CaseIterable { case createdAt, modifiedAt, deletedAt, fields, stampedAt }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         createdAt = try c.get(.createdAt, Date(timeIntervalSince1970: 0))
         modifiedAt = try c.get(.modifiedAt, createdAt)
-        deletedAt = try c.opt(.deletedAt); fields = try c.get(.fields, [:])
+        deletedAt = try c.opt(.deletedAt); fields = try c.get(.fields, [:]); stampedAt = try c.opt(.stampedAt)
         extra = try d.extra(besides: CodingKeys.self)
     }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(createdAt, forKey: .createdAt); try c.encode(modifiedAt, forKey: .modifiedAt); try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
         if !fields.isEmpty { try c.encode(fields, forKey: .fields) }
+        try c.encodeIfPresent(stampedAt, forKey: .stampedAt)
         try e.write(extra)
     }
-    public mutating func touch(_ now: Date = .stamp) { modifiedAt = now }
+    public mutating func touch(_ now: Date = .stamp) { move(to: now) }
 }
 
 // MARK: - A thing he wants to buy

@@ -23,10 +23,10 @@ final class V3Tests: XCTestCase {
         var meta = things[0]["meta"] as! [String: Any]; meta["modifiedAt"] = "2026-12-30T12:00:00.000Z"; things[0]["meta"] = meta
         var o2 = o; o2["things"] = things
         let from02 = try JSONDecoder.app.decode(ReuseData.self, from: JSONSerialization.data(withJSONObject: o2))
-        // Meanwhile the 0.3 device changed the price again.
+        // Meanwhile the 0.3 device changed the price again. 0.2 cannot say what it changed, so its newer version stays whole.
         var again = mine; var u = again.things[0]; u.priceTo = 800; again.things[0] = u.stamped(from: again.things[0], now: Date("2026-12-30T11:30:00Z", strategyISO: ()))
         let both = ReuseData.merged(again, from02)
-        XCTAssertEqual(both.things[0].model, "Desk lamp"); XCTAssertEqual(both.things[0].priceTo, 800); XCTAssertEqual(both.marks.count, 1)
+        XCTAssertEqual(both.things[0].model, "Desk lamp"); XCTAssertEqual(both.things[0].priceTo, 900); XCTAssertEqual(both.marks.count, 1)
         XCTAssertEqual(ReuseData.merged(from02, again), both); XCTAssertEqual(ReuseData.merged(both, from02), both); XCTAssertEqual(ReuseData.merged(both, again), both)
     }
     func testTwoDevicesChangingOneItemKeepBothChanges() {
@@ -67,6 +67,54 @@ final class V3Tests: XCTestCase {
         page.price = nil; XCTAssertNil(Find.adopting(page, since: start, onto: now).price)
     }
 
+    // MARK: What the second reviewer found
+
+    /// A device on 0.2 knows no field times: its newer change must win, and must not come back later.
+    func testANewerChangeOnAnOldDeviceWins() throws {
+        func at(_ s: Double) -> Date { Date(timeIntervalSince1970: 1_800_000_000 + s) }
+        func old(_ t: Thing, _ s: Double, _ body: (inout Thing) -> Void) -> Thing { var r = t; body(&r); r.meta.modifiedAt = at(s); return r }
+        func both(_ a: Thing, _ b: Thing) -> Thing { ReuseData.merged(ReuseData(things: [a]), ReuseData(things: [b])).things[0] }
+        var base = Thing(id: "t", model: "Lamp"); base.meta = Meta(now: at(0))
+        var p = base; p.priceTo = 5000; let phone = p.stamped(from: base, now: at(100))
+        let pad = old(base, 400) { $0.priceTo = 6000 }
+        let one = both(phone, pad); XCTAssertEqual(one.priceTo, 6000)
+        // The next change on a new device keeps it, also against the phone's old version.
+        var w = one; w.other = "blue"; let next = w.stamped(from: one, now: at(500))
+        XCTAssertEqual(both(next, phone).priceTo, 6000); XCTAssertEqual(both(phone, next).other, "blue")
+        // 0.2 emptied the field: it stays empty.
+        let gone = old(phone, 600) { $0.priceTo = nil }; var g = gone; g.other = "red"; let after = g.stamped(from: gone, now: at(700))
+        XCTAssertNil(both(after, phone).priceTo); XCTAssertEqual(both(after, phone).other, "red")
+        // Two new devices on an item from 0.2: both changes stay.
+        var raw = base; raw.meta.stampedAt = nil
+        var x = raw, y = raw; x.priceTo = 1; y.model = "Desk"; let z = both(x.stamped(from: raw, now: at(10)), y.stamped(from: raw, now: at(20)))
+        XCTAssertEqual(z.priceTo, 1); XCTAssertEqual(z.model, "Desk")
+        let back = try JSONDecoder.app.decode(Thing.self, from: JSONEncoder.line.encode(next)); XCTAssertEqual(back, next); XCTAssertFalse(back.meta.isOldChange)
+    }
+    func testWarningsInRealSwedish() {
+        for t in ["Kan inte mötas, swish i förväg gäller", "Ej avhämtning, betalning i förskott", "Ingen frakt, swisha handpenning så håller jag den", "Deposition krävs", "Skicka pengarna först"] { XCTAssertEqual(Alarm.found(t).first?.kind, .payFirst, t) }
+        XCTAssertEqual(Alarm.found("Jag bor utomlands").first?.kind, .away)
+        for t in ["Skicka sms innan du ringer", "Skicka ett meddelande först", "Verifierad med BankID", "Legitimerar mig gärna med BankID", "Tar ingen handpenning"] { XCTAssertEqual(Alarm.found(t), [], t) }
+        XCTAssertEqual(Alarm.found("Logga in med BankID via länken").first?.kind, .oddMoney)
+        for t in ["Skärmen är sönder", "Glaset är krossat", "har en spricka", "funkar tyvärr inte längre", "Går inte att starta"] { XCTAssertEqual(Fault.found(title: "Lampa", about: t), .broken, t) }
+        XCTAssertEqual(Fault.found(title: "iPhone vattenskadad"), .broken)
+        for t in ["Inga sprickor", "Skärmskyddet har en spricka", "Funkar bra, ej repad", "Går inte att skicka"] { XCTAssertNil(Fault.found(title: "Lampa", about: t), t) }
+    }
+    func testAnAdThatLeftTheSearchKeepsItsRisk() {
+        var m = Mark(thingID: "t", ad: "tradera-9"); m.kept = true; m.title = "Lamp"; m.price = 900; m.risk = Risk.Level.high.rawValue
+        let hit = Results.hits(thing: Thing(id: "t", model: "Lamp"), finds: [], listings: [], ratings: [:], usual: nil, marks: [m.ad: m], order: .risk)[0]
+        XCTAssertEqual(hit.risk.level, .high); XCTAssertTrue(hit.risk.reasons.contains("It was high risk when you saw it"))
+    }
+    func testOddDigitsSumsAndFreight() {
+        XCTAssertNil(Told.read("lamp from 19\u{0663}\u{0664}").year)
+        let r = Told.read("camera from 3000 kr to 5000 kr"); XCTAssertEqual(r.from, 3000); XCTAssertEqual(r.to, 5000)
+        XCTAssertEqual(Cost.of(1000, shop: false, detail: nil).line, "About 1\u{00A0}052\u{00A0}kr with fee, before freight")
+    }
+    func testTheUsualPriceOfManySalesIsQuick() {
+        let sales = (0..<1500).map { SoldItem(id: $0, title: "MacBook Air 13 M3 16GB nr \($0)", price: 8000 + $0 % 900, day: "2026-12-01", link: "", condition: "") }, t = Thing(model: "MacBook Air 16 GB")
+        XCTAssertNotNil(Usual.from(sales, for: t)); let start = Date(); for _ in 0..<5 { _ = Usual.from(sales, for: t) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1.5)
+    }
+
     // MARK: Words
 
     func testOneSentenceIsRead() {
@@ -99,7 +147,7 @@ final class V3Tests: XCTestCase {
         let d = ItemDetail(freight: [129, 89])
         XCTAssertEqual(Cost.of(4000, shop: false, detail: d), Cost(price: 4000, fee: 202, freight: 89)); XCTAssertEqual(Cost.of(4000, shop: false, detail: d).total, 4291)
         XCTAssertEqual(Cost.fee(100, shop: false), 0); XCTAssertEqual(Cost.fee(50000, shop: false), 499); XCTAssertEqual(Cost.fee(4000, shop: true), 0)
-        XCTAssertTrue(Cost.of(4000, shop: false, detail: nil).line.contains("freight not given")); XCTAssertTrue(Cost.of(4000, shop: false, detail: ItemDetail(pickup: true)).pickupOnly)
+        XCTAssertTrue(Cost.of(4000, shop: false, detail: ItemDetail()).line.contains("freight not given")); XCTAssertTrue(Cost.of(4000, shop: false, detail: ItemDetail(pickup: true)).pickupOnly)
         XCTAssertEqual(Bid.most(usual: Usual(price: 6250, sales: 9), limit: nil, shop: false, detail: d), 5600)
         let capped = Bid.most(usual: Usual(price: 6250, sales: 9), limit: 3000, shop: false, detail: d)!
         XCTAssertLessThanOrEqual(Cost.of(capped, shop: false, detail: d).total, 3000); XCTAssertGreaterThan(capped, 2600)

@@ -39,6 +39,8 @@ public struct Mark: Record, Sendable {
     public var link: String
     public var picture: String
     public var seller: String
+    /// The risk it had when he said something about it (a `Risk.Level`), because its text and seller go with it.
+    public var risk: Int?
 
     /// The same ad of the same item has the same mark on every device.
     public static func id(_ thingID: String, _ ad: String) -> String { "mark-\(thingID)-\(ad)" }
@@ -46,7 +48,7 @@ public struct Mark: Record, Sendable {
         id = Mark.id(thingID, ad); meta = Meta(now: now); self.thingID = thingID; self.ad = ad
         kept = false; hidden = false; stand = ""; note = ""; title = ""; link = ""; picture = ""; seller = ""
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, thingID, ad, kept, hidden, stand, standAt, agreed, note, taskAt, bidMost, title, price, link, picture, seller }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, thingID, ad, kept, hidden, stand, standAt, agreed, note, taskAt, bidMost, title, price, link, picture, seller, risk }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -54,7 +56,7 @@ public struct Mark: Record, Sendable {
         thingID = try c.decode(String.self, forKey: .thingID); ad = try c.decode(String.self, forKey: .ad)
         kept = try c.get(.kept, false); hidden = try c.get(.hidden, false); stand = try c.get(.stand, ""); standAt = try c.opt(.standAt)
         agreed = try c.opt(.agreed); note = try c.get(.note, ""); taskAt = try c.opt(.taskAt); bidMost = try c.opt(.bidMost)
-        title = try c.get(.title, ""); price = try c.opt(.price); link = try c.get(.link, ""); picture = try c.get(.picture, ""); seller = try c.get(.seller, "")
+        title = try c.get(.title, ""); price = try c.opt(.price); link = try c.get(.link, ""); picture = try c.get(.picture, ""); seller = try c.get(.seller, ""); risk = try c.opt(.risk)
         extra = try d.extra(besides: CodingKeys.self)
     }
     public func encode(to e: Encoder) throws {
@@ -62,7 +64,7 @@ public struct Mark: Record, Sendable {
         try c.encode(id, forKey: .id); try c.encode(meta, forKey: .meta); try c.encode(thingID, forKey: .thingID); try c.encode(ad, forKey: .ad)
         try c.encode(kept, forKey: .kept); try c.encode(hidden, forKey: .hidden); try c.encode(stand, forKey: .stand); try c.encodeIfPresent(standAt, forKey: .standAt)
         try c.encodeIfPresent(agreed, forKey: .agreed); try c.encode(note, forKey: .note); try c.encodeIfPresent(taskAt, forKey: .taskAt); try c.encodeIfPresent(bidMost, forKey: .bidMost)
-        try c.encode(title, forKey: .title); try c.encodeIfPresent(price, forKey: .price); try c.encode(link, forKey: .link); try c.encode(picture, forKey: .picture); try c.encode(seller, forKey: .seller)
+        try c.encode(title, forKey: .title); try c.encodeIfPresent(price, forKey: .price); try c.encode(link, forKey: .link); try c.encode(picture, forKey: .picture); try c.encode(seller, forKey: .seller); try c.encodeIfPresent(risk, forKey: .risk)
         try e.write(extra)
     }
     public var stands: Stand { Stand(rawValue: stand) ?? .none }

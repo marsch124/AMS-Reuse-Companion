@@ -83,14 +83,14 @@ private enum Read {
         let key = title + "\u{1}" + about
         if let f = lock.withLock({ faults[key] }) { return f }
         let f = Fault.found(title: title, about: about)
-        lock.withLock { if faults.count > 1500 { faults = [:] }; faults[key] = .some(f) }
+        lock.withLock { if faults.count > 6000 { faults = [:] }; faults[key] = .some(f) }
         return f
     }
     nonisolated(unsafe) private static var warnings: [String: [Alarm]] = [:]
     static func alarms(_ text: String) -> [Alarm] {
         if let a = lock.withLock({ warnings[text] }) { return a }
         let a = Alarm.found(text)
-        lock.withLock { if warnings.count > 1500 { warnings = [:] }; warnings[text] = a }
+        lock.withLock { if warnings.count > 6000 { warnings = [:] }; warnings[text] = a }
         return a
     }
     static func wishes(_ w: [String], _ text: String) -> [String] {
@@ -98,7 +98,7 @@ private enum Read {
         let key = w.joined(separator: "\u{2}") + "\u{1}" + text
         if let s = lock.withLock({ stars[key] }) { return s }
         let s = Search.fulfilled(w, by: text)
-        lock.withLock { if stars.count > 1500 { stars = [:] }; stars[key] = s }
+        lock.withLock { if stars.count > 6000 { stars = [:] }; stars[key] = s }
         return s
     }
 }
@@ -146,7 +146,7 @@ public enum Results {
             guard let n = Int(m.ad.dropFirst(8)), !known.contains(n) else { return nil }
             let fault = Read.fault(m.title, details[n]?.about ?? ""), over = details[n]?.ended == true || listings.contains { $0.id == n && ($0.ends ?? .distantFuture) <= now }
             var h = Hit(id: m.ad, source: .tradera(n), siteID: Site.tradera.id, title: m.title, price: m.price, bid: nil, bids: 0, ends: nil, compared: fault == nil ? compared(m.price) : nil, seller: m.seller, link: m.link,
-                        picture: m.picture.isEmpty ? nil : m.picture, risk: Risk.of(.init(price: m.price, usual: usual?.price, newPrice: thing.newPrice, recordKnown: false, fault: fault)), has: Read.wishes(wishes, m.title), olderYear: older(m.title), fault: fault)
+                        picture: m.picture.isEmpty ? nil : m.picture, risk: Risk.of(.init(price: m.price, usual: usual?.price, newPrice: thing.newPrice, recordKnown: false, alarms: Read.alarms(m.title + "\n" + (details[n]?.about ?? "")), fault: fault)).atLeast(m.risk), has: Read.wishes(wishes, m.title), olderYear: older(m.title), fault: fault)
             h.mark = m; h.isAway = true; h.hasEnded = over; h.about = details[n]?.about ?? ""; h.city = details[n]?.city ?? ""
             h.pictures = details[n]?.pictures ?? [h.picture].compactMap { $0 }
             return h

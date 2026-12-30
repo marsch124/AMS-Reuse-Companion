@@ -125,7 +125,8 @@ public enum Fault: String, Equatable, Sendable {
             if dead(t, i) { return .broken }
             guard !denied(t, i), !packing.contains(where: next.hasPrefix) else { continue }
             if isLocked(w), !doors.contains(where: next.hasPrefix), isTitle || !["låst", "låsta", "locked"].contains(w) || t[max(0, i - 3)..<min(t.count, i + 5)].contains(where: makers.contains) { return .locked }
-            if broken(w) { return .broken }
+            // A cracked screen protector is not a cracked screen.
+            if broken(w), !t[max(0, i - 4)..<i].contains(where: { $0.contains("skydd") }) { return .broken }
             guard isTitle else { continue }
             let parts = w.hasPrefix("reservdel") && i > 0 && ["till", "som", "för"].contains(t[i - 1])
             if w.hasPrefix("skadad") || parts || (w == "för" && next == "delar") || (w == "for" && next == "parts") { return .broken }
@@ -139,11 +140,18 @@ public enum Fault: String, Equatable, Sendable {
         guard word.hasSuffix("låst") else { return false }
         return !["blåst", "olåst", "upplåst", "avlåst", "inlåst", "fastlåst"].contains(where: word.hasSuffix)
     }
-    private static func broken(_ w: String) -> Bool { ["defekt", "trasig", "sprucke", "sprucki", "spräckt"].contains(where: w.hasPrefix) || w == "broken" || w == "faulty" }
+    private static func broken(_ w: String) -> Bool { ["defekt", "trasig", "sprucke", "sprucki", "spräckt", "krossad", "krossat", "vattenskad"].contains(where: w.hasPrefix) || ["sönder", "spricka", "sprickan", "sprickor"].contains(w) || w == "broken" || w == "faulty" }
     /// "Fungerar ej", "startar inte", "not working"; not "fungerar ej med iPad".
     private static func dead(_ t: [String], _ i: Int) -> Bool {
-        guard !["med", "till", "ihop", "tillsammans", "for", "with"].contains(t[safe: i + 2] ?? "") else { return false }
-        return (["fungerar", "funkar", "startar"].contains(t[i]) && ["ej", "inte"].contains(t[safe: i + 1] ?? "")) || (t[i] == "not" && t[safe: i + 1] == "working")
+        let not = ["ej", "inte"], small = ["tyvärr", "just", "nu", "dock", "längre", "numera"]
+        var end = i
+        if ["fungerar", "funkar", "startar"].contains(t[i]) {
+            if not.contains(t[safe: i + 1] ?? "") { end = i + 1 } else if small.contains(t[safe: i + 1] ?? ""), not.contains(t[safe: i + 2] ?? "") { end = i + 2 } else { return false }
+        } else if t[i] == "not", t[safe: i + 1] == "working" { end = i + 1 }
+        // "Går inte att starta"
+        else if t[i] == "går", not.contains(t[safe: i + 1] ?? ""), t[safe: i + 2] == "att", ["starta", "ladda", "använda"].contains(t[safe: i + 3] ?? "") { end = i + 3 }
+        else { return false }
+        return !["med", "till", "ihop", "tillsammans", "for", "with"].contains(t[safe: end + 1] ?? "")
     }
     private static func denied(_ t: [String], _ i: Int) -> Bool { t[max(0, i - 4)..<i].contains(where: no.contains) }
     private static func words(_ s: String) -> [String] { s.precomposedStringWithCanonicalMapping.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
@@ -170,6 +178,13 @@ public struct Risk: Equatable, Sendable {
     public var advice: [String]
     /// All reasons, the one that weighs most first.
     public var reasons: [String] { raised + unknown + lowered }
+    /// Never lower than it was when more was known about the ad.
+    func atLeast(_ then: Int?) -> Risk {
+        guard let then = then.flatMap(Level.init(rawValue:)), then > level else { return self }
+        var r = self
+        r.level = then; r.raised.insert("It was \(then.title.lowercased()) when you saw it", at: 0)
+        return r
+    }
 
     /// What is known about one ad. Leave out what is not known: it is never guessed.
     public struct Facts: Equatable, Sendable {
@@ -314,7 +329,7 @@ public enum AdText {
             .first { $0.contains(where: \.isLetter) && price(in: $0) == nil }
             .map { String($0.prefix(120)) }
         let whole = rest.trimmed
-        if whole.count > (out.title?.count ?? 0) + 25 { out.text = String(whole.prefix(8000)) }
+        if whole.count > (out.title?.count ?? 0) + 25 { out.text = String(whole.prefix(20_000)) }
         return out
     }
     /// Words before a sum that is not what he pays, and words before one that is. The last of them before the sum decides.

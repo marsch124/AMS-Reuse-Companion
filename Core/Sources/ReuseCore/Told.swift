@@ -6,7 +6,7 @@ public struct Told: Equatable, Sendable {
     /// The sentence without what was read out of it.
     public var rest: String
 
-    private static let sum = #"(\d{1,3}(?:[ .,\u00A0\u202F]\d{3})+(?!\d)|\d{1,7})"#
+    private static let sum = #"([0-9]{1,3}(?:[ .,\u00A0\u202F][0-9]{3})+(?![0-9])|[0-9]{1,7})"#
     private static let money = #"\s?(?:kr(?:onor)?\b|:-|sek\b)"#
     private static let most = #"(?:(?:for |för )?(?:at most|at the most|no more than|not more than|less than|up to|max(?:imum|imalt|\.)?|under|below|högst|som mest|upp till|inte över|not over)(?: för| for)?)"#
     private static let least = #"(?:at least|from|minst|från|over|above|över)"#
@@ -26,7 +26,7 @@ public struct Told: Equatable, Sendable {
         func looksLikeAYear(_ n: Int) -> Bool { (1950...(thisYear + 1)).contains(n) }
         // "between 4 000 and 8 000 kr", "4000–8000 kr"
         take(#"(?:\b(?:between|mellan)\s+)"# + sum + "(?:" + money + #")?\s*(?:and|och|to|till|-|–)\s*"# + sum + "(?:" + money + ")?") { guard $0.count == 2, !looksLikeAYear($0[0]) || !looksLikeAYear($0[1]) else { return false }; out.from = min($0[0], $0[1]); out.to = max($0[0], $0[1]); return true }
-        if out.to == nil { take(#"(?<![\w.,])"# + sum + #"\s*(?:-|–|to|till)\s*"# + sum + money) { guard $0.count == 2 else { return false }; out.from = min($0[0], $0[1]); out.to = max($0[0], $0[1]); return true } }
+        if out.to == nil { take(#"(?<![\w.,])"# + sum + "(?:" + money + #")?\s*(?:-|–|to|till)\s*"# + sum + money) { guard $0.count == 2 else { return false }; out.from = min($0[0], $0[1]); out.to = max($0[0], $0[1]); return true } }
         if out.to == nil {
             // With "kr" any sum counts; without it never a year ("under 2023") and never a small number ("under 13 inches").
             take(#"\b"# + most + #"\s+"# + sum + money) { guard $0.count == 1, $0[0] > 0 else { return false }; out.to = $0[0]; return true }
@@ -34,10 +34,10 @@ public struct Told: Equatable, Sendable {
             take(#"\b"# + least + #"\s+"# + sum + money) { guard $0.count == 1, $0[0] > 0 else { return false }; out.from = $0[0]; return true }
             if out.to == nil, out.from == nil { take(#"(?<![\w.,])"# + sum + money) { guard $0.count == 1, $0[0] > 0 else { return false }; out.to = $0[0]; return true } }
         }
-        let y = #"((?:19|20)\d{2})(?![\w-])"#
-        take(#"\b(?:newer than|nyare än|after|efter)\s+"# + y) { guard looksLikeAYear($0[0]) else { return false }; out.year = $0[0] + 1; return true }
-        if out.year == nil { take(#"\b(?:made in|from|since|från|year|år|årsmodell)\s+"# + y + #"(?:\s*(?:or|and|eller|och)\s+(?:newer|later|nyare|senare))?"#) { guard looksLikeAYear($0[0]) else { return false }; out.year = $0[0]; return true } }
-        if out.year == nil { take(#"(?<![\w-])((?:19|20)\d{2})\s*(?:or|and|eller|och)\s+(?:newer|later|nyare|senare)"#) { guard looksLikeAYear($0[0]) else { return false }; out.year = $0[0]; return true } }
+        let y = #"((?:19|20)[0-9]{2})(?![\w-])"#
+        take(#"\b(?:newer than|nyare än|after|efter)\s+"# + y) { guard let y = $0.first, looksLikeAYear(y) else { return false }; out.year = $0[0] + 1; return true }
+        if out.year == nil { take(#"\b(?:made in|from|since|från|year|år|årsmodell)\s+"# + y + #"(?:\s*(?:or|and|eller|och)\s+(?:newer|later|nyare|senare))?"#) { guard let y = $0.first, looksLikeAYear(y) else { return false }; out.year = $0[0]; return true } }
+        if out.year == nil { take(#"(?<![\w-])((?:19|20)[0-9]{2})\s*(?:or|and|eller|och)\s+(?:newer|later|nyare|senare)"#) { guard let y = $0.first, looksLikeAYear(y) else { return false }; out.year = $0[0]; return true } }
         return out
     }
     public var isEmpty: Bool { from == nil && to == nil && year == nil }
