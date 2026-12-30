@@ -39,7 +39,10 @@ public enum ChangeLog {
             "Add a site goes in numbered steps, with \"Copy the word\" and Paste.",
             "Task and Edit are under More where the ad is narrow, as on the iPhone. \"Task sent\" is remembered on all your devices.",
         ], fixed: [
-            "Two devices changing different fields of the same item: both changes stay. Before, the older one was lost.",
+            "Two devices changing different fields of the same item: both changes stay, once both have 0.3. Before, the older one was lost.",
+            "Typing a price quickly could make the page stand still. Now only what you type counts.",
+            "More Swedish words for a fault are read: sönder, krossat, spricka, vattenskadad, \"går inte att starta\".",
+            "A long list of sales no longer slows down typing and ticking.",
             "\"Task sent\" was forgotten when the app closed.",
         ]),
         ChangeEntry(version: "0.2", date: "30 Dec 2026", new: [
