@@ -15,7 +15,7 @@ settings:
     SWIFT_VERSION: "5.0"
     # The version lives here only; the Info.plist reads it from these two.
     MARKETING_VERSION: "0.3"
-    CURRENT_PROJECT_VERSION: "3"
+    CURRENT_PROJECT_VERSION: "4"
 packages:
   ReuseCore:
     path: Core
@@ -31,7 +31,7 @@ targets:
       - package: ReuseCore
       # Share > Reuse, on iPhone and iPad.
       - target: ReuseShare
-        platforms: [iOS]
+        destinationFilters: [iOS]
     entitlements:
       path: App/Config/App.entitlements
       properties:

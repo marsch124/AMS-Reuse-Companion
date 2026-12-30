@@ -223,7 +223,9 @@ struct Flow: Layout {
     }
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { place(proposal.width ?? .infinity, subviews).size }
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (s, p) in zip(subviews, place(b.width, subviews).at) { s.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), proposal: ProposedViewSize(width: b.width, height: nil)) }
+        // The same width as when it was measured: with its own narrow one, a button that grew a hair fell into a row nobody had made room for.
+        let width = max(b.width, proposal.width ?? b.width)
+        for (s, p) in zip(subviews, place(width, subviews).at) { s.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), proposal: ProposedViewSize(width: width, height: nil)) }
     }
 }
 

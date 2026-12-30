@@ -31,6 +31,8 @@ one() {   # one <name> <destination>
     -archivePath "$OUT/$1.xcarchive" -derivedDataPath "$OUT/dd-$1" CURRENT_PROJECT_VERSION="$BUILD" \
     -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER" \
     2>&1 | grep -E "error:|warning: .*provision|ARCHIVE (SUCCEEDED|FAILED)" | sort -u
+  # 0.3 build 3 went out without its Share page: the project left it out without a word.
+  if [ "$1" = ios ] && ! ls -d "$OUT/ios.xcarchive/Products/Applications/"*.app/PlugIns/ReuseShare.appex >/dev/null 2>&1; then echo "release.sh: the Share page is missing in the app; nothing was uploaded" >&2; exit 1; fi
   echo "== upload $1"
   rm -rf "${OUT:?}/export-$1"
   xcodebuild -exportArchive -archivePath "$OUT/$1.xcarchive" -exportOptionsPlist Tools/ExportOptions.plist -exportPath "$OUT/export-$1" \
