@@ -20,7 +20,7 @@ struct ResultsScreen: View {
     private struct Input: Equatable { var thing: Thing; var finds: [Find]; var found: Found?; var order: HitOrder }
 
     var body: some View {
-        let thing = desk.thing(store), found = market.found[thing.id], busy = market.busy.contains(thing.id)
+        let thing = desk.thing(store), found = market.hasKey ? market.found[thing.id] : nil, busy = market.busy.contains(thing.id)
         let input = Input(thing: thing, finds: store.data.finds(of: thing.id), found: thing.sites.contains(Site.tradera.id) ? found : nil, order: order)
         content(thing, found, busy)
         .background(Theme.page)
@@ -68,7 +68,7 @@ struct ResultsScreen: View {
     @ViewBuilder private func prices(_ thing: Thing, _ found: Found?, _ busy: Bool) -> some View {
         let usual = found?.usual, sales = (found?.sold ?? []).filter(Usual.counts).count
         let sold = PriceTile(name: "Usually sold for", symbol: "chart.bar.fill", colour: Theme.results, price: usual?.price,
-                             line: usual != nil ? nil : !market.hasKey ? "Needs Tradera's key" : found == nil ? "Shown after a search" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say",
+                             line: usual != nil ? nil : !market.hasKey ? "Needs Tradera's key" : found == nil ? "Shown after a search" : !TraderaAPI.soldWordsFit(found!.words) ? "The search words are too short or too long" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say",
                              link: sales == 0 ? nil : sales == 1 ? "See the sale" : "See the \(sales) sales")
         (big ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
             if sales > 0 { Button { desk.sheet = .sold } label: { sold }.buttonStyle(.plain).accessibilityIdentifier("tile-usual") }
@@ -127,6 +127,10 @@ struct ResultsScreen: View {
         } else if found == nil || !found!.isFor(thing), !Search.words(thing).isEmpty, !busy {
             Notice(symbol: "magnifyingglass", colour: Theme.services, title: found == nil ? "Not searched yet" : "The item has changed", text: found == nil ? "Search Tradera for “\(Search.words(thing))”." : "These results are for “\(found!.words)” as it was before.", id: "search-again") {
                 Button { market.search(thing) } label: { Label("Search", systemImage: "magnifyingglass") }.buttonStyle(.borderedProminent).accessibilityIdentifier("results-search")
+            }
+        } else if let found, found.isOld, !busy {
+            Notice(symbol: "clock.fill", colour: Color(hex: Paint.slate), title: "Results from \(found.at.formatted(date: .abbreviated, time: .shortened))", text: "Prices and auctions may have changed since.", id: "results-old") {
+                Button { market.search(thing) } label: { Label("Search again", systemImage: "magnifyingglass") }.buttonStyle(.borderedProminent)
             }
         }
     }

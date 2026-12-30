@@ -19,7 +19,7 @@ public enum Guide {
             "Add a site: search it for one word and paste the address you get.",
         ]),
         Part(id: "results", title: "Results", symbol: "list.bullet.rectangle.portrait.fill", hex: Paint.blue, lines: [
-            "\"Usually sold for\" is the middle price of sales on Tradera in the last 4 months.",
+            "\"Usually sold for\" is the middle price of recent sales on Tradera.",
             "The line under it opens every sale.",
             "Add a find brings an ad from another site into the list.",
         ]),

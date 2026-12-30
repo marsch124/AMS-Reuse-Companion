@@ -83,9 +83,16 @@ public enum TraderaAPI {
         return r
     }
 
-    /// What was sold in the last 119 days. nil when the words are too short or too long for Tradera.
-    public static func sold(words: String, now: Date = Date(), cursor: String? = nil, key: Key) -> URLRequest? {
-        guard (3...100).contains(words.count), let from = Day.adding(Day.text(now), days: -119) else { return nil }
+    /// How far back sold prices are read. Tradera gives the OLDEST first, so when a period holds too many sales
+    /// to read them all, a shorter one is asked for: old prices alone would make everything look cheap.
+    public static let soldPeriods = [119, 30, 7]
+    public static func soldWordsFit(_ words: String) -> Bool { (3...100).contains(words.count) }
+    /// Tradera reads a day as Swedish time, whatever calendar and time zone the device has.
+    private static let swedish: Calendar = { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "Europe/Stockholm") ?? .gmt; return c }()
+
+    /// What was sold in the last so many days. nil when the words are too short or too long for Tradera.
+    public static func sold(words: String, days: Int = 119, now: Date = Date(), cursor: String? = nil, key: Key) -> URLRequest? {
+        guard soldWordsFit(words), let from = Day.adding(Day.text(now, calendar: swedish), days: -days, calendar: swedish) else { return nil }
         var c = URLComponents(url: base.appendingPathComponent("pricing/sold-items"), resolvingAgainstBaseURL: false)!
         c.queryItems = [URLQueryItem(name: "query", value: words), URLQueryItem(name: "soldFrom", value: from)]
         if let cursor { c.queryItems?.append(URLQueryItem(name: "cursor", value: cursor)) }

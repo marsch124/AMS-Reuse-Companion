@@ -64,7 +64,9 @@ public enum Money {
     }
     /// What he typed as a number: "7 900", "7900 kr", "7.900". nil when it holds none.
     public static func read(_ text: String) -> Int? {
-        let d = text.filter { $0.isASCII && $0.isNumber }
+        // "7900,50": what stands after the last comma or point is öre when it is one or two digits ("7.900" is not).
+        let whole = text.trimmed.replacingOccurrences(of: #"[.,]\d{1,2}(?=\D*$)"#, with: "", options: .regularExpression)
+        let d = whole.filter { $0.isASCII && $0.isNumber }
         return d.isEmpty || d.count > 9 ? nil : Int(d)
     }
 }

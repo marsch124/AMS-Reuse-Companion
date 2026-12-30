@@ -30,7 +30,7 @@ public enum HitOrder: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum Results {
-    public static func hits(thing: Thing, finds: [Find], listings: [Listing], ratings: [Int: SellerRecord], usual: Usual?, order: HitOrder) -> [Hit] {
+    public static func hits(thing: Thing, finds: [Find], listings: [Listing], ratings: [Int: SellerRecord], usual: Usual?, order: HitOrder, now: Date = Date()) -> [Hit] {
         let wishes = Search.wishes(thing)
         func older(_ title: String) -> Int? {
             guard let from = thing.yearFrom, let y = Search.year(in: title), y < from else { return nil }
@@ -45,12 +45,12 @@ public enum Results {
         }
         // An ad he added by hand that Tradera also finds shows once: his own.
         let known = Set(finds.compactMap { f in Web.url(f.link).flatMap { traderaNumber($0) } })
-        out += listings.filter { !known.contains($0.id) }.map { l in
+        out += listings.filter { !known.contains($0.id) && ($0.ends ?? .distantFuture) > now }.map { l in
             let r = ratings[l.sellerID]
-            let words = [l.sellerName, l.rating.map { $0.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "sv_SE"))) + " of 5" }].compactMap { $0 }.filter { !$0.isEmpty }
+            let words = [l.sellerName, l.rating.map(Risk.rating)].compactMap { $0 }.filter { !$0.isEmpty }
             return Hit(id: "tradera-\(l.id)", source: .tradera(l.id), siteID: Site.tradera.id, title: l.title, price: l.price, bid: l.bid, bids: l.bids, ends: l.ends,
                        compared: compared(l.price), seller: words.joined(separator: ", "), link: l.link, picture: l.picture,
-                       risk: Risk.of(.init(price: l.price, usual: usual?.price, seller: l.isShop ? .shop : .unknown, rating: l.rating, good: r?.good, bad: r?.bad)),
+                       risk: Risk.of(.init(price: l.price, usual: usual?.price, seller: l.isShop ? .shop : .unknown, rating: l.rating, good: r?.good, bad: r?.bad, recordKnown: r != nil)),
                        has: Search.fulfilled(wishes, by: l.title + " " + l.about), olderYear: older(l.title))
         }
         func money(_ h: Hit) -> Int { h.price ?? h.bid ?? Int.max }

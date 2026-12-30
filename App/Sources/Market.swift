@@ -42,7 +42,12 @@ struct Found: Codable, Equatable {
     /// The sold prices could not be fetched (the ads could).
     var soldMissing = false
     var ratings: [Int: SellerRecord] = [:]
+    /// How many days back the sales go.
+    var soldDays = 119
     var usual: Usual? { Usual.from(sold) }
+    var period: String { soldDays >= 100 ? "4 months" : "\(soldDays) days" }
+    /// Older than an hour: prices and auctions may have moved.
+    var isOld: Bool { Date().timeIntervalSince(at) > 3600 }
     func isFor(_ t: Thing) -> Bool { words == Search.words(t) && from == t.interval.from && to == t.interval.to }
 }
 
@@ -75,6 +80,11 @@ final class Market: ObservableObject {
         guard isTest || KeyBox.save(new) else { return false }
         key = new; hasKey = new != nil
         problem = [:]
+        if new == nil {
+            for id in turn.keys { turn[id, default: 0] += 1 }
+            found = [:]; busy = []
+            if !isTest { try? FileManager.default.removeItem(at: folder) }
+        }
         return true
     }
 
@@ -125,10 +135,11 @@ final class Market: ObservableObject {
                 let s = await sold
                 guard turn[id] == mine else { return }
                 found[id] = Found(words: words, from: from, to: to, at: Date(), listings: page.listings, total: page.total, pages: page.pages,
-                                  sold: s ?? [], soldMissing: s == nil, ratings: found[id]?.ratings ?? [:])
+                                  sold: s?.items ?? [], soldMissing: s == nil, ratings: found[id]?.ratings ?? [:], soldDays: s?.days ?? 119)
                 busy.remove(id)
                 keep(id)
-                await fetchRatings(id, mine: mine, key: key)
+                // Asked again at every search: a seller may have got bad ratings since the last one.
+                await fetchRatings(id, mine: mine, key: key, again: true)
             } catch {
                 _ = await sold
                 guard turn[id] == mine else { return }
@@ -140,6 +151,7 @@ final class Market: ObservableObject {
 
     func more(_ thing: Thing) {
         let id = thing.id
+        if found[id]?.isOld == true { search(thing); return }
         guard let f = found[id], f.page < f.pages, let key, !busy.contains(id) else { return }
         let mine = turn[id]
         busy.insert(id); problem[id] = nil
@@ -161,23 +173,26 @@ final class Market: ObservableObject {
         }
     }
 
-    /// nil = could not be fetched. Up to three pages of 500 are plenty for a middle price.
-    private func soldItems(_ words: String, _ key: TraderaAPI.Key) async -> [SoldItem]? {
-        var all: [SoldItem] = [], cursor: String?
-        for _ in 0..<3 {
-            guard let r = TraderaAPI.sold(words: words, cursor: cursor, key: key) else { return all }
-            guard let d = try? await ask(r), let part = try? TraderaAPI.readSold(d) else { return all.isEmpty ? nil : all }
-            all += part.items
-            guard let next = part.next, !next.isEmpty else { break }
-            cursor = next
+    /// The sales and how many days back they go. nil = could not be fetched; half a list is never taken for the whole.
+    private func soldItems(_ words: String, _ key: TraderaAPI.Key) async -> (items: [SoldItem], days: Int)? {
+        guard TraderaAPI.soldWordsFit(words) else { return ([], 119) }
+        for days in TraderaAPI.soldPeriods {
+            var all: [SoldItem] = [], cursor: String?
+            for _ in 0..<3 {
+                guard let r = TraderaAPI.sold(words: words, days: days, cursor: cursor, key: key), let d = try? await ask(r), let part = try? TraderaAPI.readSold(d) else { return nil }
+                all += part.items
+                cursor = part.next.flatMap { $0.isEmpty ? nil : $0 }
+                if cursor == nil { return (all, days) }
+            }
+            if days == TraderaAPI.soldPeriods.last { return (all, days) }
         }
-        return all
+        return nil
     }
 
     /// The sellers' ratings, five at a time. A seller whose answer does not come simply has none shown.
-    private func fetchRatings(_ id: String, mine: Int?, key: TraderaAPI.Key) async {
+    private func fetchRatings(_ id: String, mine: Int?, key: TraderaAPI.Key, again: Bool = false) async {
         guard let f = found[id] else { return }
-        var left = Array(Set(f.listings.map(\.sellerID)).filter { $0 > 0 && f.ratings[$0] == nil }.prefix(100))
+        var left = Array(Set(f.listings.map(\.sellerID)).filter { $0 > 0 && (again || f.ratings[$0] == nil) }.prefix(100))
         var got: [Int: SellerRecord] = [:]
         while !left.isEmpty, turn[id] == mine {
             let batch = left.prefix(5); left.removeFirst(batch.count)

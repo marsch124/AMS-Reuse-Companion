@@ -47,14 +47,15 @@ private struct ItemCommands: Commands {
         #endif
         CommandGroup(after: .toolbar) { Picker("Sort Results", selection: $order) { ForEach(HitOrder.allCases) { Text($0.title).tag($0) } } }
         CommandGroup(replacing: .newItem) {
-            Button("New Item") { desk.newThing() }.keyboardShortcut("n")
-            Button("Add a Find…") { desk.addFind(store) }.keyboardShortcut("n", modifiers: [.command, .shift])
+            // Never while a page with Save is open: it would be swapped away with what was typed.
+            Button("New Item") { desk.newThing() }.keyboardShortcut("n").disabled(desk.sheet != nil)
+            Button("Add a Find…") { desk.addFind(store) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(desk.sheet != nil)
         }
         CommandMenu("Item") {
-            Button("Search") { desk.search(store, market) }.keyboardShortcut(.return, modifiers: .command)
-            Button("Add a Site…") { desk.sheet = .site(nil) }
+            Button("Search") { desk.search(store, market) }.keyboardShortcut(.return, modifiers: .command).disabled(desk.sheet != nil)
+            Button("Add a Site…") { desk.sheet = .site(nil) }.disabled(desk.sheet != nil)
             Divider()
-            Button("Remove Item…") { desk.askRemove = true }.disabled(!desk.isKept(store))
+            Button("Remove Item…") { desk.askRemove = true }.disabled(desk.sheet != nil || !desk.isKept(store))
         }
     }
 }
@@ -113,32 +114,39 @@ final class Desk: ObservableObject {
     /// A new item lives here until the first letter is typed; an empty one is never saved.
     @Published private var draft = Thing()
     @Published private var isNew = false
+    private var touched = false
+    /// At the start: the item from last time may be gone.
+    func settle(_ store: Store) { if let c = current, store.data.thing(c) == nil { current = nil } }
 
     init() { if !Store.isDemo && !Store.isUITesting { current = UserDefaults.standard.string(forKey: "currentThing") } }
 
     func thing(_ store: Store) -> Thing {
         if isNew { return draft }
-        return current.flatMap { store.data.thing($0) } ?? store.data.liveThings.first ?? draft
+        // Removed on another device while it stood here: an empty page, never another item under his cursor.
+        if let current { return store.data.thing(current) ?? draft }
+        // Something chosen or typed in the new item already: it stays, also when iCloud's items arrive now.
+        return touched ? draft : store.data.liveThings.first ?? draft
     }
     func isKept(_ store: Store) -> Bool { store.data.thing(thing(store).id) != nil }
     func pick(_ id: String) { isNew = false; current = id }
-    func newThing() { draft = Thing(); isNew = true; tab = .item; askWords += 1 }
+    func newThing() { draft = Thing(); touched = false; isNew = true; tab = .item; askWords += 1 }
     func edit(_ store: Store, _ body: (inout Thing) -> Void) {
         let now = thing(store)
         if store.data.thing(now.id) != nil { store.edit(now.id, body); return }
         var t = now
         body(&t)
         guard t != now else { return }
+        touched = true
         draft = t
         // Ticking a site or a project alone does not make an item yet.
         guard !t.isBlank else { return }
         guard store.addThing(t) else { return }
-        current = t.id; isNew = false; draft = Thing()
+        current = t.id; isNew = false; draft = Thing(); touched = false
     }
     func remove(_ store: Store, _ market: Market) {
         let id = thing(store).id
         guard store.removeThing(id) else { return }
-        market.forget(id); isNew = false; current = nil
+        market.forget(id); isNew = false; current = nil; draft = Thing(); touched = false
     }
     func search(_ store: Store, _ market: Market) {
         let t = thing(store)
@@ -185,7 +193,11 @@ struct RootView: View {
                 Button("Remove", role: .destructive) { desk.remove(store, market) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("The item and the finds you added to it go away on all your devices.") }
-            .onAppear { store.firstScreenShown(); paragon.look(); openForPictures() }
+            .onAppear { desk.settle(store); store.firstScreenShown(); paragon.look(); openForPictures() }
+            #if os(macOS)
+            // Quitting the Mac app changes no phase: the last letters are written here.
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.flush() }
+            #endif
             .onChange(of: desk.thing(store).id, initial: true) { _, id in market.recall(id) }
             .onChange(of: phase) { _, new in
                 if new == .active { store.cameToFront(); paragon.look(); market.refreshKey() }

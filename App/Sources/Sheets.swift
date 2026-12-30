@@ -219,7 +219,7 @@ struct SoldSheet: View {
                     }
                 } header: {
                     if let u = found?.usual { Text("Usually sold for \(Money.text(u.price))").font(.headline).foregroundStyle(.primary).textCase(nil) }
-                } footer: { Text("The middle of these sales on Tradera in the last 4 months. New and broken ones are left out.") }
+                } footer: { Text("The middle of these sales on Tradera in the last \(found?.period ?? "4 months"). New and broken ones are left out.") }
             }
             .navigationTitle("Sold for").inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("sold-done") } }
@@ -236,6 +236,7 @@ struct KeySheet: View {
     @State private var appKey = ""
     @State private var checking = false
     @State private var changing = false
+    @State private var check: Task<Void, Never>?
     @State private var problem: String?
     @State private var askRemove = false
     var body: some View {
@@ -274,7 +275,7 @@ struct KeySheet: View {
                 }
             }
         }
-        .macSheet().screenID("key-sheet")
+        .macSheet().screenID("key-sheet").onDisappear { check?.cancel() }
         .confirmationDialog("Remove the key?", isPresented: $askRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { if market.saveKey(nil) { dismiss() } else { problem = "The key could not be removed from the keychain." } }
             Button("Cancel", role: .cancel) {}
@@ -285,8 +286,10 @@ struct KeySheet: View {
     }
     private func save(_ key: TraderaAPI.Key) {
         checking = true; problem = nil
-        Task {
+        check = Task {
             let refused = await market.refuses(key)
+            // Cancel means nothing is kept, also while Tradera is still being asked.
+            guard !Task.isCancelled else { return }
             checking = false
             if refused { problem = "Tradera did not accept this App ID and App Key. Check them and try again."; return }
             if market.saveKey(key) { dismiss() } else { problem = "The key could not be saved in the keychain." }

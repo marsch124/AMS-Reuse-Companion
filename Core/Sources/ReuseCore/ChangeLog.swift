@@ -14,7 +14,7 @@ public enum ChangeLog {
             "Keep several items side by side and switch between them in the Items menu.",
             "Tradera is searched inside the app: ads with picture, price, seller and ratings. It needs a free key from Tradera, which you type in yourself; it is kept in your keychain.",
             "Blocket, Marketplace and mResell open in your browser with your search filled in. You can add sites of your own.",
-            "\"Usually sold for\" is the middle price of what sold on Tradera in the last 4 months. New and broken ones are left out. It opens the list of those sales.",
+            "\"Usually sold for\" is the middle price of what sold on Tradera in the last 4 months, or a shorter time for things that sell very often. New and broken ones are left out. It opens the list of those sales.",
             "Each ad shows how far it is under or over the usual price.",
             "Each ad has a risk: low, some or high, always with the reasons.",
             "\"Add a find\" keeps an ad from any site in the same list: copy its link and paste it.",

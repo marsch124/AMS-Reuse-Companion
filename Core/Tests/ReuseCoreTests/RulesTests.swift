@@ -41,14 +41,32 @@ final class RulesTests: XCTestCase {
     func testWishesYearAndOrder() {
         let d = ReuseData.sample(); let t = d.thing("thing-mac")!
         let hits = Results.hits(thing: t, finds: d.finds(of: t.id), listings: ReuseData.sampleListings(), ratings: ReuseData.sampleRatings, usual: Usual.from(ReuseData.sampleSold()), order: .risk)
-        XCTAssertEqual(hits.count, 5); XCTAssertEqual(hits.first?.id, "tradera-900001"); XCTAssertEqual(hits.first?.has, ["16 GB"]); XCTAssertEqual(hits.last?.risk.level, .high)
+        XCTAssertEqual(hits.count, 5); XCTAssertEqual(hits.first?.id, "tradera-900001"); XCTAssertEqual(hits.first?.has, ["16 GB", "Swedish keyboard"]); XCTAssertEqual(hits.last?.risk.level, .high)
         XCTAssertEqual(Search.year(in: "Volvo 1999 år, 2600 mil", thisYear: 2026), 1999); XCTAssertNil(Search.year(in: "Model 9900"))
     }
     func testAnAdHeAddedShowsOnce() {
         let f = Find(thingID: "t", title: "x", link: "https://www.tradera.com/item/341571/900001/macbook")
         XCTAssertEqual(Results.hits(thing: Thing(id: "t"), finds: [f], listings: ReuseData.sampleListings(), ratings: [:], usual: nil, order: .price).count, 2)
     }
+    func testASellersMissingRecordIsNotCountedAsNone() {
+        XCTAssertEqual(Risk.of(.init(rating: 4.9, recordKnown: false)), Risk(level: .low, reasons: ["Rated 4,9 of 5"]))
+        XCTAssertEqual(Risk.of(.init(recordKnown: false)).reasons, ["The seller's ratings are not known yet"])
+        XCTAssertEqual(Risk.of(.init(rating: 3.5, good: 40, bad: 1)).level, .low, "a good record of the year outweighs an old average")
+        XCTAssertEqual(Risk.of(.init(rating: 4.9, good: 0, bad: 0)).level, .some)
+    }
+    func testModelsAndDecadesAreNotYears() {
+        XCTAssertNil(Search.year(in: "Canon EOS 2000D", thisYear: 2026)); XCTAssertNil(Search.year(in: "Lego 1980-tal", thisYear: 2026)); XCTAssertEqual(Search.year(in: "Cykel (2021), blå", thisYear: 2026), 2021)
+    }
+    func testAnEnglishWishIsFoundInASwedishAd() {
+        XCTAssertEqual(Search.fulfilled(["Swedish keyboard", "charger", "no box"], by: "Svenskt tangentbord, laddare och kartong"), ["Swedish keyboard", "charger"])
+    }
+    func testEndedAuctionsAreLeftOut() {
+        let l = Listing(id: 1, title: "x", bid: 5, ends: Date(timeIntervalSince1970: 0))
+        XCTAssertTrue(Results.hits(thing: Thing(), finds: [], listings: [l], ratings: [:], usual: nil, order: .risk).isEmpty)
+    }
     func testReadingACopiedAd() {
+        XCTAssertEqual(Money.read("7900,50"), 7900); XCTAssertEqual(Money.read("7900.00 kr"), 7900); XCTAssertEqual(Money.read("7.900"), 7900)
+        XCTAssertEqual(AdText.read("Pris: 7 900,50 kr").price, 7900)
         XCTAssertEqual(AdText.read("MacBook Air M3\n7 900 kr\nhttps://www.blocket.se/item/12?x=1."), .init(link: "https://www.blocket.se/item/12?x=1", price: 7900, title: "MacBook Air M3"))
         XCTAssertEqual(AdText.read("Pris 12.500:-").price, 12500); XCTAssertNil(AdText.read("Modell 2024").price); XCTAssertEqual(AdText.read(""), .init())
         XCTAssertEqual(ReuseData().site(ofLink: "https://m.facebook.com/marketplace/item/1")?.id, "marketplace")
@@ -74,6 +92,9 @@ final class TraderaTests: XCTestCase {
         let r = try TraderaAPI.search(words: "lamp", from: nil, to: 500, key: k)
         XCTAssertEqual(r.url?.absoluteString, "https://api.tradera.com/v4/search/advanced"); XCTAssertEqual(r.value(forHTTPHeaderField: "X-App-Id"), "1")
         let body = try XCTUnwrap(JSONSerialization.jsonObject(with: r.httpBody!) as? [String: Any]); XCTAssertEqual(body["priceMaximum"] as? Int, 500); XCTAssertNil(body["priceMinimum"])
+        // 23:30 UTC on 29 Dec is already 30 Dec in Sweden.
+        let late = try Date("2026-12-29T23:30:00Z", strategy: .iso8601)
+        XCTAssertTrue(TraderaAPI.sold(words: "lamp", days: 7, now: late, key: k)!.url!.absoluteString.contains("soldFrom=2026-12-23"))
         XCTAssertNil(TraderaAPI.sold(words: "ab", key: k)); XCTAssertTrue(TraderaAPI.sold(words: "c++ bok", key: k)!.url!.absoluteString.contains("c%2B%2B%20bok"))
     }
 }

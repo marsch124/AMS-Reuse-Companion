@@ -137,7 +137,7 @@ struct ItemScreen: View {
                 if t.yearFrom == nil { t.yearFrom = r.year }
                 if t.other.trimmed.isEmpty { t.other = r.wishes }
             } }
-            fillNote = thing == before ? "Nothing more was found in your words." : nil
+            fillNote = r == nil ? "Your words could not be read just now. Try again." : thing == before ? "Nothing more was found in your words." : nil
         }
     }
 }

@@ -18,7 +18,7 @@ enum Describer {
         let own = Set(tokens(text))
         func kept(_ s: String) -> String { !s.trimmed.isEmpty && tokens(s).allSatisfy(own.contains) ? s.trimmed : "" }
         let wishes = p.wishes.split(separator: ",").map { kept(String($0)) }.filter { !$0.isEmpty }.joined(separator: ", ")
-        return (kept(p.model), own.contains(String(p.year)) ? p.year : nil, wishes)
+        return (kept(p.model), (1900...2100).contains(p.year) && own.contains(String(p.year)) ? p.year : nil, wishes)
     }
     private static func tokens(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
 }

@@ -278,6 +278,9 @@ final class Store: ObservableObject {
                 }
             } else if r.listKnown || Date().timeIntervalSince(startedLooking) > 45 {
                 // This device HOLDS records and iCloud lists no file: writing them cannot destroy anything.
+                // Without iCloud's list the write itself still waits (see Disk.write): a file made too early could
+                // stand beside the real one as a second file.
+                if !r.listKnown { startedEmpty = true }
                 sharedLoaded = true; setState(.ready)
                 scheduleSave()
             } else {

@@ -17,14 +17,30 @@ public enum Search {
     /// The wishes an ad's own words fulfil ("16GB" counts as "16 GB").
     public static func fulfilled(_ wishes: [String], by text: String) -> [String] {
         let hay = squeezed(text)
-        return wishes.filter { w in let n = squeezed(w); return !n.isEmpty && hay.contains(n) }
+        return wishes.filter { w in
+            let n = squeezed(w)
+            guard !n.isEmpty else { return false }
+            if hay.contains(n) { return true }
+            // The ads are in Swedish: a wish typed in English is looked for in Swedish too.
+            let words = w.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+            guard words.contains(where: { swedish[$0] != nil }), !words.contains(where: ["no", "not", "without"].contains) else { return false }
+            return words.allSatisfy { word in hay.contains(squeezed(word)) || (swedish[word] ?? []).contains { hay.contains(squeezed($0)) } }
+        }
     }
+    private static let swedish: [String: [String]] = [
+        "swedish": ["svensk"], "keyboard": ["tangentbord"], "charger": ["laddare"], "receipt": ["kvitto"], "warranty": ["garanti"], "box": ["kartong"],
+        "case": ["fodral", "väska"], "leather": ["läder", "skinn"], "wireless": ["trådlös"], "battery": ["batteri"], "screen": ["skärm"], "wood": ["trä"],
+        "oak": ["ekträ", "i ek"], "unused": ["oanvänd"], "complete": ["komplett"], "manual": ["bruksanvisning"], "black": ["svart"], "blue": ["blå"], "green": ["grön"],
+    ]
     private static func squeezed(_ s: String) -> String {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "sv_SE")).filter { $0.isLetter || $0.isNumber }
     }
     /// The newest year named in a title, when it reads as a year of making (1950 to next year).
     public static func year(in title: String, thisYear: Int = Calendar.current.component(.year, from: Date())) -> Int? {
-        title.split { !$0.isNumber }.compactMap { $0.count == 4 ? Int($0) : nil }.filter { (1950...(thisYear + 1)).contains($0) }.max()
+        // "2000D" is a model and "1980-tal" a decade: only four digits that stand alone count.
+        guard let re = try? NSRegularExpression(pattern: #"(?<![\w-])\d{4}(?![\w]|-tal)"#) else { return nil }
+        return re.matches(in: title, range: NSRange(title.startIndex..., in: title)).compactMap { Range($0.range, in: title).flatMap { Int(title[$0]) } }
+            .filter { (1950...(thisYear + 1)).contains($0) }.max()
     }
 }
 
@@ -80,13 +96,18 @@ public struct Risk: Equatable, Sendable {
         /// How many ratings the seller got in the last 12 months; nil = not known.
         public var good: Int?
         public var bad: Int?
+        /// False while Tradera's record of the seller has not come (or could not be fetched): nothing is said about how many.
+        public var recordKnown = true
         public var wantsPaymentFirst = false
         public var canMeet = false
-        public init(price: Int? = nil, usual: Int? = nil, seller: SellerKind = .unknown, rating: Double? = nil, good: Int? = nil, bad: Int? = nil, wantsPaymentFirst: Bool = false, canMeet: Bool = false) {
-            self.price = price; self.usual = usual; self.seller = seller; self.rating = rating; self.good = good; self.bad = bad
+        public init(price: Int? = nil, usual: Int? = nil, seller: SellerKind = .unknown, rating: Double? = nil, good: Int? = nil, bad: Int? = nil, recordKnown: Bool = true, wantsPaymentFirst: Bool = false, canMeet: Bool = false) {
+            self.price = price; self.usual = usual; self.seller = seller; self.rating = rating; self.good = good; self.bad = bad; self.recordKnown = recordKnown
             self.wantsPaymentFirst = wantsPaymentFirst; self.canMeet = canMeet
         }
     }
+
+    /// "4,9 of 5".
+    public static func rating(_ r: Double) -> String { r.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "sv_SE"))) + " of 5" }
 
     public static func of(_ f: Facts) -> Risk {
         var found: [(weight: Int, text: String)] = []
@@ -104,8 +125,12 @@ public struct Risk: Equatable, Sendable {
         case .new: found.append((2, "The seller is new on the site"))
         case .rated: trusted = "Good ratings"
         case .unknown:
-            if let r = f.rating, r > 0, r < 4 { found.append((2, "Low seller rating")) }
-            else if total >= 10 { trusted = "\(good) good ratings this year" }
+            let rating = f.rating ?? 0
+            if f.recordKnown, total >= 10 { trusted = "\(good) good ratings this year" }
+            else if rating > 0, rating < 4 { found.append((2, "Low seller rating")) }
+            else if !f.recordKnown {
+                if rating > 0 { trusted = "Rated \(Risk.rating(rating))" } else { found.append((1, "The seller's ratings are not known yet")) }
+            }
             else if total > 0 || (f.rating ?? 0) > 0 { found.append((1, "Few ratings so far")) }
             else { found.append((1, "No seller rating")) }
         }
@@ -141,7 +166,7 @@ public enum AdText {
     /// "7 900 kr", "7.900:-", "SEK 7900". Only a number that says it is money.
     static func price(in text: String) -> Int? {
         let number = #"(\d{1,3}(?:[ .\u00A0\u202F]\d{3})+|\d{1,9})"#
-        for pattern in [number + #"\s?(?:kr\b|:-|sek\b)"#, #"(?:sek|kr)\s?"# + number] {
+        for pattern in [#"(?<![\w.,])"# + number + #"(?:[.,]\d{1,2})?\s?(?:kr\b|:-|sek\b)"#, #"(?:sek|kr)\s?"# + number] {
             guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
                   let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), let r = Range(m.range(at: 1), in: text) else { continue }
             if let v = Int(text[r].filter(\.isNumber)), v > 0 { return v }

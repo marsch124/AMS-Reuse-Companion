@@ -23,10 +23,10 @@ Tradera (inside the app), Blocket, Marketplace, mResell (opened in the browser w
 ## 5. Tradera
 Official service, version 4, reading only. App ID and App Key are typed by him, kept in the keychain (iCloud Keychain syncs them), never in the file or the repository, and sent only to api.tradera.com. A refused key is not saved; without internet it is saved and tried at the next search.
 - Search: 50 ads a page, order by relevance, inside the price interval; "Show more" fetches the next page.
-- Sold prices: last 119 days, up to three pages. If they cannot be fetched the ads still show and the tile says so.
-- Sellers' ratings of the last 12 months: up to 100 sellers per search, five at a time, shown together when all are in.
+- Sold prices: the last 119 days. Tradera gives the oldest first, so when there are more than three pages (1 500 sales) the last 30 days are read instead, then the last 7. If they cannot all be fetched the ads still show and the tile says so. The search words must have 3 to 100 letters for this.
+- Sellers' ratings of the last 12 months: up to 100 sellers per search, five at a time, shown together when all are in, asked again at every search. Until then nothing is said about how many a seller has.
 - An auction with a bid has no fixed price; a bid is never compared with the usual price.
-- The last results of each item are kept on the device (caches). When the item was changed since, the app says so.
+- The last results of each item are kept on the device (caches). When the item was changed since, or the results are older than an hour, the app says so. Auctions that have ended are left out. Removing the key removes the kept results.
 - Every sold price shown links to its item on Tradera.
 
 ## 6. Usual price
@@ -53,13 +53,13 @@ Points; the reasons are always shown, the heaviest first.
 An ad from any site: link, title, price, site, seller (no rating shown, good ratings, new, a shop), wants payment first, can meet. Paste takes a link or a whole ad's text apart; it fills only empty fields and picks the site from the link. An ad that Tradera also finds shows once, as his own.
 
 ## 9. Results
-Lowest risk first (then not older than wished, most wishes, lowest price), lowest price first, or ending soonest first. A star names the wishes the ad's own words fulfil. A calendar says when its title names an older year than wished.
+Lowest risk first (then not older than wished, most wishes, lowest price), lowest price first, or ending soonest first. A star names the wishes the ad's own words fulfil; common English words (charger, keyboard, receipt and so on) are also looked for in Swedish. A calendar says when its title names an older year than wished.
 
 ## 10. PARAGON
 Reads its list of live projects (`share-projects.json`) and adds one line per task to its waiting list (`capture-outbox.jsonl`) in the shared app group. PARAGON files it when it next opens; without a project it goes to the Inbox. The same words for the same ad and project are filed once. Not on the device: no Task button, no project field.
 
 ## 11. Data
-One file, `reuse.json`, in the app's iCloud folder, merged record by record (the newest change wins); a removal stays as a mark. Each device keeps its own full copy. One safety copy a day, 60 kept, each read back. A file from a newer version is shown but never written.
+One file, `reuse.json`, in the app's iCloud folder, merged record by record (the newest change wins); a removal stays as a mark. Each device keeps its own full copy. An item removed on another device while it is open here leaves an empty page, never another item. One safety copy a day, 60 kept, each read back. A file from a newer version is shown but never written.
 
 ## 12. Not in this version
 Selling, sharing an ad from another app's Share button, notices about new ads.
