@@ -69,17 +69,22 @@ struct ItemScreen: View {
                 .listRowBackground(Theme.card)
             } footer: {
                 let words = Search.words(thing)
+                #if os(macOS)
+                // A Mac form puts a box around every part of its own: the button stands in this part's footer instead.
+                VStack(alignment: .leading, spacing: 10) {
+                    if !words.isEmpty { Text("Searches for “\(words)”").accessibilityIdentifier("item-words") }
+                    searchButton
+                }
+                #else
                 if !words.isEmpty { Text("Searches for “\(words)”").accessibilityIdentifier("item-words") }
+                #endif
             }
+            #if os(iOS)
             // Right under the item: always in the same place, and nothing floats over what he typed.
             Section {
-                Button { wordsFocused = false; desk.search(store, market) } label: {
-                    HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Search") }.foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 5)
-                }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-                .accessibilityIdentifier("item-search")
+                searchButton.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
+            #endif
             if withServices { ServiceRows() }
         }
         .formStyle(.grouped)
@@ -87,6 +92,10 @@ struct ItemScreen: View {
         .contentMargins(.top, 8, for: .scrollContent)
         #if os(iOS)
         .navigationTitle(besideResults ? "Item" : thing.title)
+        #else
+        .navigationTitle(thing.title)
+        // The Mac puts the cursor into the first field and selects it all: one key would wipe the description.
+        .onAppear { DispatchQueue.main.async { NSApp.windows.forEach { $0.makeFirstResponder(nil) } } }
         #endif
         .inlineTitle()
         #if os(iOS)
@@ -105,6 +114,12 @@ struct ItemScreen: View {
         .screenID("item-screen")
     }
 
+    private var searchButton: some View {
+        Button { wordsFocused = false; desk.search(store, market) } label: {
+            HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Search") }.foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 5)
+        }
+        .mainButton().buttonBorderShape(.capsule).controlSize(.large).accessibilityIdentifier("item-search")
+    }
     private var newPrice: some View {
         HStack(spacing: 8) {
             NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).accessibilityIdentifier("item-new")
@@ -183,6 +198,8 @@ struct ProjectPicker: View {
         #if os(iOS)
         // The menu brings its own margin; without this it stands to the right of every other field.
         .padding(.leading, -12).padding(.vertical, -7)
+        #else
+        .padding(.leading, -12)
         #endif
     }
 }
@@ -191,7 +208,7 @@ struct ProjectPicker: View {
 
 #if os(macOS)
 struct ServicesList: View {
-    var body: some View { List { ServiceRows() }.listStyle(.sidebar) }
+    var body: some View { List { ServiceRows() }.listStyle(.sidebar).contentMargins(.top, 10, for: .scrollContent) }
 }
 #endif
 

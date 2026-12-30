@@ -174,7 +174,11 @@ struct RootView: View {
 
     var body: some View {
         layout
+            #if os(macOS)
+            .tint(Theme.results)
+            #else
             .tint(Color.accentColor)
+            #endif
             .notSavedAlert(onSheet: false)
             .sheet(item: $desk.sheet) { sheet in
                 Group {

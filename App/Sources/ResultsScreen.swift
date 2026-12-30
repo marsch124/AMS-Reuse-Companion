@@ -116,7 +116,7 @@ struct ResultsScreen: View {
     @ViewBuilder private func traderaState(_ thing: Thing, _ found: Found?, _ busy: Bool) -> some View {
         if !market.hasKey {
             Notice(symbol: "key.fill", colour: Theme.site("tradera"), title: "See Tradera's ads here", text: "Tradera gives you a free key. With it, ads, sellers and sold prices show in the app.", id: "connect-tradera") {
-                Button { desk.sheet = .key } label: { Label("Connect Tradera", systemImage: "key.fill") }.buttonStyle(.borderedProminent).tint(Theme.site("tradera")).accessibilityIdentifier("connect-button")
+                Button { desk.sheet = .key } label: { Label("Connect Tradera", systemImage: "key.fill") }.mainButton(Theme.site("tradera")).accessibilityIdentifier("connect-button")
             }
         } else if let problem = market.problem[thing.id] {
             Notice(symbol: "wifi.exclamationmark", colour: Color(hex: Paint.orange), title: "The search did not work", text: problem + (found == nil ? "" : " You see the results from \(found!.at.formatted(date: .abbreviated, time: .shortened))."), id: "search-problem") {
@@ -126,11 +126,11 @@ struct ResultsScreen: View {
             HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Searching Tradera…").foregroundStyle(.secondary) }.frame(maxWidth: .infinity).padding(.vertical, 24)
         } else if found == nil || !found!.isFor(thing), !Search.words(thing).isEmpty, !busy {
             Notice(symbol: "magnifyingglass", colour: Theme.services, title: found == nil ? "Not searched yet" : "The item has changed", text: found == nil ? "Search Tradera for “\(Search.words(thing))”." : "These results are for “\(found!.words)” as it was before.", id: "search-again") {
-                Button { market.search(thing) } label: { Label("Search", systemImage: "magnifyingglass") }.buttonStyle(.borderedProminent).accessibilityIdentifier("results-search")
+                Button { market.search(thing) } label: { Label("Search", systemImage: "magnifyingglass") }.mainButton().accessibilityIdentifier("results-search")
             }
         } else if let found, found.isOld, !busy {
             Notice(symbol: "clock.fill", colour: Color(hex: Paint.slate), title: "Results from \(found.at.formatted(date: .abbreviated, time: .shortened))", text: "Prices and auctions may have changed since.", id: "results-old") {
-                Button { market.search(thing) } label: { Label("Search again", systemImage: "magnifyingglass") }.buttonStyle(.borderedProminent)
+                Button { market.search(thing) } label: { Label("Search again", systemImage: "magnifyingglass") }.mainButton()
             }
         }
     }

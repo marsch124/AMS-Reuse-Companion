@@ -58,6 +58,8 @@ struct FindSheet: View {
                     .tint(.primary)
                     #if os(iOS)
                     .padding(.leading, -12).padding(.vertical, -7)
+                    #else
+                    .padding(.leading, -12)
                     #endif
                     .accessibilityIdentifier("find-site")
                 }
@@ -196,6 +198,7 @@ struct SoldSheet: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         let found = market.found[desk.thing(store).id]
+        let note = "The middle of these sales on Tradera in the last \(found?.period ?? "4 months"). New and broken ones are left out."
         let sold = (found?.sold ?? []).filter(Usual.counts).sorted { ($0.day, $0.id) > ($1.day, $1.id) }
         NavigationStack {
             List {
@@ -219,7 +222,15 @@ struct SoldSheet: View {
                     }
                 } header: {
                     if let u = found?.usual { Text("Usually sold for \(Money.text(u.price))").font(.headline).foregroundStyle(.primary).textCase(nil) }
-                } footer: { Text("The middle of these sales on Tradera in the last \(found?.period ?? "4 months"). New and broken ones are left out.") }
+                } footer: {
+                    #if os(iOS)
+                    Text(note)
+                    #endif
+                }
+                #if os(macOS)
+                // A list's footer is cut to one line on the Mac.
+                Text(note).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
+                #endif
             }
             .navigationTitle("Sold for").inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("sold-done") } }

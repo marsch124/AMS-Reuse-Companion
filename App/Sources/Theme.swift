@@ -41,18 +41,24 @@ enum Theme {
     }
     static func wash(_ c: Color, _ scheme: ColorScheme) -> Color { c.opacity(scheme == .dark ? 0.28 : 0.12) }
 
+    #if os(macOS)
+    private static func dayNight(_ day: Double, _ night: Double) -> Color {
+        Color(nsColor: NSColor(name: nil) { NSColor(white: $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? night : day, alpha: 1) })
+    }
+    #endif
     static var page: Color {
         #if canImport(UIKit)
         Color(.systemGroupedBackground)
         #else
-        Color(nsColor: .windowBackgroundColor)
+        // The Mac's own window and card colours are both white by day: a card would not show.
+        dayNight(0.955, 0.115)
         #endif
     }
     static var card: Color {
         #if canImport(UIKit)
         Color(.secondarySystemGroupedBackground)
         #else
-        Color(nsColor: .controlBackgroundColor)
+        dayNight(1, 0.175)
         #endif
     }
 }
@@ -69,6 +75,26 @@ struct IconBadge: View {
             .frame(width: s, height: s)
             .background(colour.gradient, in: RoundedRectangle(cornerRadius: s * 0.27, style: .continuous))
             .accessibilityHidden(true)
+    }
+}
+
+/// The one main button of a page: always in full colour. The Mac turns Apple's own one grey as soon as another window is in front.
+struct MainButton: ButtonStyle {
+    var colour: Color
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.headline).lineLimit(1).foregroundStyle(.white).padding(.horizontal, 14).padding(.vertical, 7)
+            .background(colour, in: Capsule()).opacity(configuration.isPressed || !enabled ? 0.6 : 1).contentShape(Capsule())
+    }
+}
+extension View {
+    /// The Mac's accent colour is the person's own choice (yellow, say, which white words cannot stand on): the app's blue is named.
+    @ViewBuilder func mainButton(_ colour: Color? = nil) -> some View {
+        #if os(macOS)
+        buttonStyle(MainButton(colour: colour ?? Theme.results))
+        #else
+        buttonStyle(.borderedProminent).tint(colour ?? .accentColor)
+        #endif
     }
 }
 
