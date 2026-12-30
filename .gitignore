@@ -1,0 +1,12 @@
+*.xcodeproj/
+build/
+.build/
+Core/.build/
+DerivedData/
+.DS_Store
+xcuserdata/
+build-*/
+# His real items, finds and keys never come here.
+reuse.json
+reuse-local.json
+Papers/

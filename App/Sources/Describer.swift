@@ -1,0 +1,24 @@
+import Foundation
+import FoundationModels
+import ReuseCore
+
+/// Reads the model, year and wishes out of his own words, with Apple's model on the device. Nothing leaves the device.
+/// Only words he really wrote are taken over.
+enum Describer {
+    @Generable struct Parts {
+        @Guide(description: "Brand and model exactly as written, or empty") var model: String
+        @Guide(description: "The oldest year of making that is wanted, or 0") var year: Int
+        @Guide(description: "Other wishes exactly as written, separated by commas, or empty") var wishes: String
+    }
+    static var isAvailable: Bool { SystemLanguageModel.default.isAvailable && !Store.isDemo && !Store.isUITesting }
+
+    static func read(_ text: String) async -> (model: String, year: Int?, wishes: String)? {
+        let session = LanguageModelSession(instructions: "You pick facts out of a short description of a second-hand item someone wants to buy. Copy words exactly. Never add anything that is not in the text.")
+        guard let p = try? await session.respond(to: String(text.prefix(1500)), generating: Parts.self).content else { return nil }
+        let own = Set(tokens(text))
+        func kept(_ s: String) -> String { !s.trimmed.isEmpty && tokens(s).allSatisfy(own.contains) ? s.trimmed : "" }
+        let wishes = p.wishes.split(separator: ",").map { kept(String($0)) }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return (kept(p.model), own.contains(String(p.year)) ? p.year : nil, wishes)
+    }
+    private static func tokens(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+}
