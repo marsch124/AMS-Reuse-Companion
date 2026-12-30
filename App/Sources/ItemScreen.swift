@@ -322,7 +322,7 @@ struct ServiceRows: View {
         let sites = store.data.allSites, own = sites.filter { !$0.isBuiltIn }, on = Set(desk.thing(store).sites)
         return Section {
             VStack(alignment: .leading, spacing: 8) {
-                LazyVGrid(columns: textSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: textSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 165), spacing: 8)], spacing: 8) {
                     ForEach(sites) { site in
                         Button { desk.edit(store) { t in if on.contains(site.id) { t.sites.removeAll { $0 == site.id } } else { t.sites.append(site.id) } } } label: { SiteSwitch(site: site, on: on.contains(site.id)) }
                             .buttonStyle(.plain).accessibilityLabel(site.name).accessibilityValue(on.contains(site.id) ? "Searched" : "Not searched").accessibilityAddTraits(on.contains(site.id) ? .isSelected : []).accessibilityIdentifier("site-\(site.id)")
