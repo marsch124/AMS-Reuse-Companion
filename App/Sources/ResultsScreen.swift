@@ -15,8 +15,6 @@ struct ResultsScreen: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
     private var isPhone: Bool { width == .compact }
-    #else
-    private let isPhone = false
     #endif
 
     private struct Input: Equatable { var thing: Thing; var finds: [Find]; var found: Found?; var order: HitOrder }
@@ -26,7 +24,10 @@ struct ResultsScreen: View {
         let input = Input(thing: thing, finds: store.data.finds(of: thing.id), found: thing.sites.contains(Site.tradera.id) ? found : nil, order: order)
         content(thing, found, busy)
         .background(Theme.page)
-        .navigationTitle(isPhone ? thing.title : "Results")
+        .navigationTitle(thing.title)
+        #if os(macOS)
+        .navigationSubtitle(hits.isEmpty ? "" : count(hits.count, "result"))
+        #endif
         .inlineTitle()
         .toolbar {
             #if os(iOS)
@@ -65,15 +66,16 @@ struct ResultsScreen: View {
     // MARK: The two prices
 
     @ViewBuilder private func prices(_ thing: Thing, _ found: Found?, _ busy: Bool) -> some View {
-        let usual = found?.usual
-        LazyVGrid(columns: big ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150, maximum: 320), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
-            Button { desk.sheet = .sold } label: {
-                PriceTile(name: "Usually sold for", symbol: "chart.bar.fill", colour: Theme.results, price: usual?.price,
-                          line: usual.map { count($0.sales, "sale") + " in 4 months" } ?? (found == nil ? "Shown after a search" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say"), opens: !(found?.sold.isEmpty ?? true))
-            }
-            .buttonStyle(.plain).allowsHitTesting(!(found?.sold.isEmpty ?? true)).accessibilityIdentifier("tile-usual")
-            PriceTile(name: "Price when new", symbol: "sparkles", colour: Theme.new, price: thing.newPrice, line: thing.newPrice == nil ? "Type it under Item" : nil, opens: false).accessibilityIdentifier("tile-new")
+        let usual = found?.usual, sales = (found?.sold ?? []).filter(Usual.counts).count
+        let sold = PriceTile(name: "Usually sold for", symbol: "chart.bar.fill", colour: Theme.results, price: usual?.price,
+                             line: usual != nil ? nil : !market.hasKey ? "Needs Tradera's key" : found == nil ? "Shown after a search" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say",
+                             link: sales == 0 ? nil : sales == 1 ? "See the sale" : "See the \(sales) sales")
+        (big ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
+            if sales > 0 { Button { desk.sheet = .sold } label: { sold }.buttonStyle(.plain).accessibilityIdentifier("tile-usual") }
+            else { sold.accessibilityIdentifier("tile-usual") }
+            PriceTile(name: "Price when new", symbol: "shippingbox.fill", colour: Theme.new, price: thing.newPrice, line: thing.newPrice == nil ? "Type it under Item" : nil, link: nil).accessibilityIdentifier("tile-new")
         }
+        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 660, alignment: .leading)
     }
 
     // MARK: The other sites
@@ -94,9 +96,9 @@ struct ResultsScreen: View {
                             Link(destination: url) {
                                 HStack(spacing: 8) {
                                     IconBadge(symbol: Paint.symbol(site: site.id), colour: Theme.site(site.id), size: 30)
-                                    Text(site.name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                                    Text(site.name).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.85)
                                     Spacer(minLength: 0)
-                                    Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                                    Image(systemName: "arrow.up.right.square").font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 .padding(8).background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
                                 .contentShape(Rectangle())
@@ -135,7 +137,7 @@ struct ResultsScreen: View {
         if !hits.isEmpty {
             Spread {
                 HStack {
-                    PartHeading(text: count(hits.count, "result"), symbol: "tag.fill", colour: Theme.results).accessibilityIdentifier("results-count")
+                    PartHeading(text: count(hits.count, "result"), symbol: "list.bullet.rectangle.portrait.fill", colour: Theme.results).accessibilityIdentifier("results-count")
                     if busy { ProgressView().controlSize(.small) }
                 }
             } second: {
@@ -157,7 +159,7 @@ struct ResultsScreen: View {
 
 /// A figure directly under its name.
 private struct PriceTile: View {
-    var name: String, symbol: String, colour: Color, price: Int?, line: String?, opens: Bool
+    var name: String, symbol: String, colour: Color, price: Int?, line: String?, link: String?
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -166,11 +168,10 @@ private struct PriceTile: View {
                 Text(name).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink(colour, scheme)).fixedSize(horizontal: false, vertical: true)
             }
             if let price { Text(Money.text(price)).font(.title2.weight(.bold)).monospacedDigit() }
-            if let line {
-                HStack(spacing: 3) { Text(line); if opens { Image(systemName: "chevron.right").font(.caption2.weight(.bold)) } }.font(.footnote).foregroundStyle(.secondary)
-            }
+            if let line { Text(line).font(.footnote).foregroundStyle(.secondary) }
+            if let link { Label(link, systemImage: "list.bullet").font(.subheadline.weight(.medium)).foregroundStyle(Theme.ink(colour, scheme)) }
         }
-        .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.wash(colour, scheme), in: RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
         .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
@@ -205,22 +206,22 @@ struct HitCard: View {
                     if hit.bid != nil, let e = hit.ends { Text("Ends \(e.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))").font(.subheadline).foregroundStyle(.secondary) }
                     Text([siteName, hit.seller].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
             }
             if !hit.has.isEmpty { Label("Has \(hit.has.joined(separator: ", "))", systemImage: "star.fill").font(.subheadline).foregroundStyle(Theme.ink(Color(hex: Paint.pink), scheme)) }
             if let y = hit.olderYear { Label("From \(String(y)), older than you want", systemImage: "calendar").font(.subheadline).foregroundStyle(Theme.ink(Color(hex: Paint.orange), scheme)) }
             risk
             (big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if let url = Web.url(hit.link) {
-                    Link(destination: url) { Label("Open", systemImage: "arrow.up.right.square") }.buttonStyle(SoftButton(colour: Theme.site(hit.siteID))).accessibilityIdentifier("hit-open-\(hit.id)")
+                    Link(destination: url) { Label("Open", systemImage: "arrow.up.right.square") }.buttonStyle(SoftButton(colour: Theme.site(hit.siteID))).accessibilityLabel("Open \(hit.title)").accessibilityIdentifier("hit-open-\(hit.id)")
                 }
                 if paragon.state != .missing {
                     let done = paragon.sent.contains(hit.id)
                     Button { desk.sheet = .task(hit) } label: { Label(done ? "Task sent" : "Task", systemImage: done ? "checkmark.circle.fill" : "checklist") }
-                        .buttonStyle(SoftButton(colour: Theme.paragon)).accessibilityIdentifier("hit-task-\(hit.id)")
+                        .buttonStyle(SoftButton(colour: Theme.paragon)).accessibilityLabel(done ? "Task sent for \(hit.title)" : "Task for \(hit.title)").accessibilityIdentifier("hit-task-\(hit.id)")
                 }
                 if case .find(let id) = hit.source {
-                    Button { desk.sheet = .find(id) } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(SoftButton(colour: Theme.item)).accessibilityIdentifier("hit-edit-\(hit.id)")
+                    Button { desk.sheet = .find(id) } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(SoftButton(colour: Theme.item)).accessibilityLabel("Edit \(hit.title)").accessibilityIdentifier("hit-edit-\(hit.id)")
                 }
             }
             .lineLimit(1)

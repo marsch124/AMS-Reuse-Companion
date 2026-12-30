@@ -17,18 +17,20 @@ struct SettingsScreen: View {
         NavigationStack(path: $path) {
             Form {
                 Section {
-                    Button { showKey = true } label: { row("key.fill", Theme.site("tradera"), "Tradera", market.hasKey ? "Connected" : "Not connected") }
+                    Button { showKey = true } label: { row("key.fill", Theme.site("tradera"), "Tradera", market.hasKey ? "Connected" : "Not connected", opens: true) }
                         .buttonStyle(.plain).accessibilityIdentifier("settings-tradera")
                     row("folder.fill", Theme.paragon, "PARAGON", paragon.state == .ready ? "Projects and tasks" : paragon.state == .inboxOnly ? "Tasks go to the Inbox" : "Not on this \(Device.word)")
                 } header: { PartHeading(text: "Connections", symbol: "point.3.connected.trianglepath.dotted", colour: Theme.item) }
                 Section {
                     row("icloud.fill", Color(hex: Paint.sky), store.cloudLine, store.lastSynced.map { "Last read \($0.formatted(date: .omitted, time: .shortened))" })
-                    Button { store.syncNow() } label: { Label(store.syncing ? "Syncing…" : "Sync now", systemImage: "arrow.triangle.2.circlepath") }.disabled(store.syncing).accessibilityIdentifier("settings-sync")
-                    NavigationLink(value: Page.copies) { row("lifepreserver.fill", Color(hex: Paint.pink), "Safety copies", "One a day") }.accessibilityIdentifier("settings-copies")
+                    if store.inCloud {
+                        Button { store.syncNow() } label: { row("arrow.triangle.2.circlepath", Theme.item, store.syncing ? "Syncing…" : "Sync now", nil) }.buttonStyle(.plain).disabled(store.syncing).accessibilityIdentifier("settings-sync")
+                    }
+                    NavigationLink(value: Page.copies) { row("lifepreserver.fill", Color(hex: Paint.grape), "Safety copies", "One a day") }.accessibilityIdentifier("settings-copies")
                 } header: { PartHeading(text: "iCloud", symbol: "icloud.fill", colour: Color(hex: Paint.sky)) }
                 Section {
                     NavigationLink(value: Page.guide) { row("book.fill", Color(hex: Paint.orange), "How it works", "With Signs in this app") }.accessibilityIdentifier("settings-guide")
-                    NavigationLink(value: Page.news) { row("gift.fill", Color(hex: Paint.gold), "What's new", nil) }.accessibilityIdentifier("settings-whatsnew")
+                    NavigationLink(value: Page.news) { row("gift.fill", Color(hex: Paint.pink), "What's new", nil) }.accessibilityIdentifier("settings-whatsnew")
                 } header: { PartHeading(text: "About", symbol: "info.circle.fill", colour: Color(hex: Paint.orange)) } footer: { Text("Version \(AppVersion.text)").accessibilityIdentifier("settings-version") }
             }
             .formStyle(.grouped).navigationTitle("Settings").inlineTitle()
@@ -41,7 +43,7 @@ struct SettingsScreen: View {
         .onAppear { paragon.look() }
         .screenID("settings-screen")
     }
-    private func row(_ symbol: String, _ colour: Color, _ title: String, _ sub: String?) -> some View {
+    private func row(_ symbol: String, _ colour: Color, _ title: String, _ sub: String?, opens: Bool = false) -> some View {
         HStack(spacing: 10) {
             IconBadge(symbol: symbol, colour: colour, size: 34)
             VStack(alignment: .leading, spacing: 0) {
@@ -49,6 +51,7 @@ struct SettingsScreen: View {
                 if let sub { Text(sub).font(.subheadline).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
+            if opens { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
         }
         .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
@@ -72,7 +75,7 @@ struct SafetyCopiesScreen: View {
                 ForEach(store.safetyCopies, id: \.self) { url in
                     Button { restoreURL = url } label: {
                         HStack(spacing: 10) {
-                            IconBadge(symbol: "lifepreserver.fill", colour: Color(hex: Paint.pink), size: 34)
+                            IconBadge(symbol: "lifepreserver.fill", colour: Color(hex: Paint.grape), size: 34)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(url.deletingPathExtension().lastPathComponent)
                                 Text(holds[url] ?? "Reading…").font(.subheadline).foregroundStyle(.secondary)
@@ -84,7 +87,7 @@ struct SafetyCopiesScreen: View {
                     .buttonStyle(.plain)
                 }
             } header: { Text("Put back").textCase(nil) } footer: {
-                Text(store.safetyCopies.isEmpty ? "None yet. The first is made with your first save of the day." : "Tap a copy to put everything back as it was then. A copy of how it is now is kept first.")
+                Text(store.safetyCopies.isEmpty ? "None yet. The first is made with your first save of the day." : "Choose a copy to put everything back as it was then. A copy of how it is now is kept first.")
             }
         }
         .formStyle(.grouped).navigationTitle("Safety copies").inlineTitle().screenID("copies-screen")

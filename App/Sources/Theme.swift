@@ -18,15 +18,27 @@ extension Color {
 }
 
 enum Theme {
-    static let services = Color(hex: Paint.blue), item = Color(hex: Paint.violet), results = Color(hex: Paint.green)
-    static let paragon = Color(hex: Paint.olive), new = Color(hex: Paint.indigo), warn = Color.red
+    static let services = Color(hex: Paint.sky), item = Color(hex: Paint.indigo), results = Color(hex: Paint.blue)
+    static let paragon = Color(hex: Paint.olive), new = Color(hex: Paint.grape), warn = Color.red
     static let corner: CGFloat = 14
 
     static func site(_ id: String) -> Color { Color(hex: Paint.site(id)) }
     static func risk(_ l: Risk.Level) -> Color { l == .low ? Color(hex: Paint.green) : l == .some ? Color(hex: Paint.amber) : .red }
     static func riskSymbol(_ l: Risk.Level) -> String { l == .low ? "checkmark.shield.fill" : l == .some ? "exclamationmark.shield.fill" : "xmark.shield.fill" }
-    /// Words in a colour on a card: a little deeper by day, brighter at night, so they are easy to read.
-    static func ink(_ c: Color, _ scheme: ColorScheme) -> Color { scheme == .dark ? c.mix(with: .white, by: 0.42) : c.mix(with: .black, by: 0.18) }
+    /// Words in a colour: brighter at night; by day darkened until they stand out 4.5 to 1 on their own wash.
+    static func ink(_ c: Color, _ scheme: ColorScheme) -> Color {
+        if scheme == .dark { return c.mix(with: .white, by: 0.42) }
+        let r = c.resolve(in: EnvironmentValues())
+        let rgb = [Double(r.red), Double(r.green), Double(r.blue)], page = [0.949, 0.949, 0.969]
+        let back = light(zip(rgb, page).map { $0 * 0.12 + $1 * 0.88 })
+        var k = 0.90
+        while k > 0.3, (back + 0.05) / (light(rgb.map { $0 * k }) + 0.05) < 4.6 { k -= 0.03 }
+        return Color(red: rgb[0] * k, green: rgb[1] * k, blue: rgb[2] * k)
+    }
+    private static func light(_ rgb: [Double]) -> Double {
+        let l = rgb.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]
+    }
     static func wash(_ c: Color, _ scheme: ColorScheme) -> Color { c.opacity(scheme == .dark ? 0.28 : 0.12) }
 
     static var page: Color {

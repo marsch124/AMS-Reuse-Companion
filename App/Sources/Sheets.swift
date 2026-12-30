@@ -38,9 +38,10 @@ struct FindSheet: View {
     var body: some View {
         SavePage(title: findID == nil ? "Add a find" : "Edit the find", id: "find", canSave: !find.title.trimmed.isEmpty || !find.link.trimmed.isEmpty, action: save) {
             Section {
-                PasteButton(supportedContentTypes: [.url, .plainText], payloadAction: paste).buttonBorderShape(.capsule)
+                Spread { Text("Copy the ad's link, then paste it here.").font(.subheadline).foregroundStyle(.secondary) }
+                    second: { PasteButton(supportedContentTypes: [.url, .plainText], payloadAction: paste).buttonBorderShape(.capsule) }.tightRow()
                 if let pasteNote { Text(pasteNote).font(.footnote).foregroundStyle(.secondary) }
-                Field(name: "Link", symbol: "link", colour: Color(hex: Paint.blue)) {
+                Field(name: "Link", symbol: "link", colour: Theme.services) {
                     TextField("Link", text: $find.link, prompt: Text("https://")).addressPad().accessibilityIdentifier("find-link")
                 }
                 Field(name: "Title", symbol: "text.quote", colour: Theme.item) {
@@ -60,12 +61,12 @@ struct FindSheet: View {
                     #endif
                     .accessibilityIdentifier("find-site")
                 }
-            } footer: { Text("Copy the ad's link, then tap Paste.") }
+            }
             Section {
-                Picker("Seller", selection: $find.seller) { ForEach(SellerKind.allCases) { Text($0.title).tag($0.rawValue) } }.accessibilityIdentifier("find-seller")
-                Toggle("Wants payment first", isOn: $find.wantsPaymentFirst).accessibilityIdentifier("find-payment")
-                Toggle("You can meet and test it", isOn: $find.canMeet).accessibilityIdentifier("find-meet")
-            } header: { PartHeading(text: "What the ad says", symbol: "shield.lefthalf.filled", colour: Color(hex: Paint.amber)) } footer: { Text("This decides the risk.") }
+                Picker(selection: $find.seller) { ForEach(SellerKind.allCases) { Text($0.title).tag($0.rawValue) } } label: { said("person.fill", Paint.brown, "Seller") }.tightRow().accessibilityIdentifier("find-seller")
+                Toggle(isOn: $find.wantsPaymentFirst) { said("creditcard.fill", Paint.orange, "Wants payment first") }.tint(Color(hex: Paint.slate)).tightRow().accessibilityIdentifier("find-payment")
+                Toggle(isOn: $find.canMeet) { said("person.2.wave.2.fill", Paint.pink, "You can meet and test it") }.tint(Color(hex: Paint.slate)).tightRow().accessibilityIdentifier("find-meet")
+            } header: { PartHeading(text: "What the ad says", symbol: "text.magnifyingglass", colour: Color(hex: Paint.slate)) } footer: { Text("This decides the risk.") }
             if findID != nil {
                 Section { Button("Remove this find", systemImage: "trash", role: .destructive) { askRemove = true }.tint(Theme.warn).foregroundStyle(Theme.warn).accessibilityIdentifier("find-remove") }
             }
@@ -84,6 +85,9 @@ struct FindSheet: View {
             Button("Remove", role: .destructive) { if store.removeFind(find.id) { dismiss() } }
             Button("Cancel", role: .cancel) {}
         }
+    }
+    private func said(_ symbol: String, _ hex: String, _ text: String) -> some View {
+        HStack(spacing: 10) { IconBadge(symbol: symbol, colour: Color(hex: hex), size: 34); Text(text) }
     }
     private func save() -> Bool { store.saveFind(find) }
     private func take(_ r: AdText.Read) {
@@ -105,13 +109,15 @@ struct SiteSheet: View {
     var siteID: String?
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
+    @Environment(\.dismiss) private var dismiss
+    @State private var askRemove = false
     @State private var name = ""
     @State private var word = "lamp"
     @State private var address = ""
     @State private var problem: String?
 
     var body: some View {
-        SavePage(title: siteID == nil ? "Add a site" : "Rename the site", id: "site", canSave: !name.trimmed.isEmpty && (siteID != nil || !address.trimmed.isEmpty), action: save) {
+        SavePage(title: siteID == nil ? "Add a site" : "Edit the site", id: "site", canSave: !name.trimmed.isEmpty && (siteID != nil || !address.trimmed.isEmpty), action: save) {
             Section {
                 Field(name: "Name", symbol: "globe", colour: Theme.services) { TextField("Name", text: $name, prompt: Text("What you call it")).accessibilityIdentifier("site-name") }
             }
@@ -123,8 +129,14 @@ struct SiteSheet: View {
                     if let problem { Text(problem).foregroundStyle(Theme.warn).accessibilityIdentifier("site-problem") }
                     else { Text("Search the site in your browser, then copy the address of its results. The app puts your own words in place of this one.") }
                 }
+            } else {
+                Section { Button("Remove this site", systemImage: "trash", role: .destructive) { askRemove = true }.tint(Theme.warn).foregroundStyle(Theme.warn).accessibilityIdentifier("site-remove") }
             }
         }
+        .confirmationDialog("Remove “\(name)”?", isPresented: $askRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { if let siteID, store.removeSite(siteID) { dismiss() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Finds you added from it stay.") }
         .onAppear { if let siteID, name.isEmpty { name = store.data.site(siteID)?.name ?? "" } }
     }
     private func save() -> Bool {
@@ -151,7 +163,7 @@ struct TaskSheet: View {
             Section {
                 Field(name: "Task", symbol: "checklist", colour: Theme.paragon) { TextField("Task", text: $text, axis: .vertical).lineLimit(2...5).accessibilityIdentifier("task-text") }
                 if paragon.state == .ready {
-                    Field(name: "Project", symbol: "folder.fill", colour: Color(hex: Paint.gold)) { ProjectPicker(projectID: projectID, title: projectTitle) { projectID = $0; projectTitle = $1 }.accessibilityIdentifier("task-project") }
+                    Field(name: "Project", symbol: "folder.fill", colour: Theme.paragon) { ProjectPicker(projectID: projectID, title: projectTitle) { projectID = $0; projectTitle = $1 }.accessibilityIdentifier("task-project") }
                 }
             } footer: {
                 if problem { Text("PARAGON's waiting list could not be written. Nothing was sent.").foregroundStyle(Theme.warn) }
@@ -174,6 +186,10 @@ struct TaskSheet: View {
 
 /// The sales behind the usual price. Each one leads to its item on Tradera.
 struct SoldSheet: View {
+    /// "16 Dec" from "2026-12-16".
+    static func day(_ text: String) -> String {
+        (try? Date(text, strategy: .iso8601.year().month().day()))?.formatted(Date.FormatStyle(timeZone: .gmt).day().month(.abbreviated)) ?? text
+    }
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var market: Market
@@ -191,10 +207,10 @@ struct SoldSheet: View {
                                     VStack(alignment: .leading, spacing: 0) {
                                         Text(Money.text(s.price)).font(.body.weight(.semibold)).monospacedDigit()
                                         Text(s.title).font(.subheadline).lineLimit(2)
-                                        Text(s.day).font(.footnote).foregroundStyle(.secondary)
+                                        Text(SoldSheet.day(s.day)).font(.footnote).foregroundStyle(.secondary)
                                     }
                                     Spacer(minLength: 0)
-                                    Image(systemName: "arrow.up.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                                    Image(systemName: "arrow.up.right.square").font(.body).foregroundStyle(.secondary)
                                 }
                                 .contentShape(Rectangle())
                             }
@@ -202,11 +218,11 @@ struct SoldSheet: View {
                         }
                     }
                 } header: {
-                    if let u = found?.usual { Text("The middle price is \(Money.text(u.price))").textCase(nil) }
-                } footer: { Text("Sold on Tradera in the last 4 months. New and broken ones are left out.") }
+                    if let u = found?.usual { Text("Usually sold for \(Money.text(u.price))").font(.headline).foregroundStyle(.primary).textCase(nil) }
+                } footer: { Text("The middle of these sales on Tradera in the last 4 months. New and broken ones are left out.") }
             }
             .navigationTitle("Sold for").inlineTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.accessibilityIdentifier("sold-done") } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("sold-done") } }
         }
         .macSheet().screenID("sold-sheet")
     }
@@ -219,16 +235,24 @@ struct KeySheet: View {
     @State private var appID = ""
     @State private var appKey = ""
     @State private var checking = false
+    @State private var changing = false
     @State private var problem: String?
     @State private var askRemove = false
     var body: some View {
         let key = TraderaAPI.Key(appID: appID, appKey: appKey)
         NavigationStack {
             Form {
+                if market.hasKey, !changing {
+                    Section {
+                        HStack(spacing: 10) { IconBadge(symbol: "checkmark", colour: Theme.site("tradera"), size: 34); Text("Connected").font(.headline) }.tightRow()
+                        Button { changing = true } label: { Label("Change the key", systemImage: "pencil") }.accessibilityIdentifier("key-change")
+                        Button("Remove the key", systemImage: "trash", role: .destructive) { askRemove = true }.tint(Theme.warn).foregroundStyle(Theme.warn)
+                    }
+                } else {
                 Section {
-                    Label("Sign up as a developer at Tradera. It is free.", systemImage: "1.circle.fill")
-                    Label("Register an application there. You get an App ID and an App Key.", systemImage: "2.circle.fill")
-                    Label("Type both here.", systemImage: "3.circle.fill")
+                    step(1, "Sign up as a developer at Tradera. It is free.")
+                    step(2, "Register an application there. You get an App ID and an App Key.")
+                    step(3, "Type both here.")
                     Link(destination: TraderaAPI.register) { Label("Open Tradera's sign-up page", systemImage: "arrow.up.right.square") }
                 }
                 Section {
@@ -238,13 +262,14 @@ struct KeySheet: View {
                     if let problem { Text(problem).foregroundStyle(Theme.warn).accessibilityIdentifier("key-problem") }
                     else { Text("Kept in your keychain, never in the app's file.") }
                 }
-                if market.hasKey { Section { Button("Remove the key", systemImage: "trash", role: .destructive) { askRemove = true }.tint(Theme.warn).foregroundStyle(Theme.warn) } }
+                }
             }
-            .formStyle(.grouped).navigationTitle("Connect Tradera").inlineTitle()
+            .formStyle(.grouped).navigationTitle(market.hasKey && !changing ? "Tradera" : "Connect Tradera").inlineTitle()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() }.accessibilityIdentifier("key-cancel") }
+                if !market.hasKey || changing { ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() }.accessibilityIdentifier("key-cancel") } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if checking { ProgressView().controlSize(.small) }
+                    if market.hasKey, !changing { Button("Done") { dismiss() }.accessibilityIdentifier("key-done") }
+                    else if checking { ProgressView().controlSize(.small) }
                     else { Button("Save") { save(key) }.disabled(!key.isComplete).accessibilityIdentifier("key-save") }
                 }
             }
@@ -254,6 +279,9 @@ struct KeySheet: View {
             Button("Remove", role: .destructive) { if market.saveKey(nil) { dismiss() } else { problem = "The key could not be removed from the keychain." } }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Tradera's ads stop showing on all your devices until you type it again.") }
+    }
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(spacing: 10) { IconBadge(symbol: "\(n).circle", colour: Theme.services, size: 30); Text(text).fixedSize(horizontal: false, vertical: true) }.tightRow().accessibilityElement(children: .combine)
     }
     private func save(_ key: TraderaAPI.Key) {
         checking = true; problem = nil

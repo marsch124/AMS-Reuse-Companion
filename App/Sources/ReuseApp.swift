@@ -14,6 +14,8 @@ struct ReuseApp: App {
         Window("AMS Reuse Companion", id: "main") { root.frame(minWidth: 900, minHeight: 560) }
             .defaultSize(width: 1240, height: 800)
             .commands { ItemCommands(desk: desk, store: store, market: market) }
+        Window("How it works", id: "guide") { NavigationStack { GuideView() }.modifier(TestLook()) }.defaultSize(width: 520, height: 700)
+        Window("What's new", id: "news") { NavigationStack { WhatsNewView() }.modifier(TestLook()) }.defaultSize(width: 520, height: 700)
         Settings {
             SettingsScreen().environmentObject(store).environmentObject(market).environmentObject(paragon).environmentObject(desk)
                 .frame(width: 520, height: 620).modifier(TestLook())
@@ -32,7 +34,18 @@ private struct ItemCommands: Commands {
     @ObservedObject var desk: Desk
     @ObservedObject var store: Store
     @ObservedObject var market: Market
+    @AppStorage("sortOrder") private var order = HitOrder.risk
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
     var body: some Commands {
+        #if os(macOS)
+        CommandGroup(replacing: .help) {
+            Button("How it works") { openWindow(id: "guide") }
+            Button("What's new") { openWindow(id: "news") }
+        }
+        #endif
+        CommandGroup(after: .toolbar) { Picker("Sort Results", selection: $order) { ForEach(HitOrder.allCases) { Text($0.title).tag($0) } } }
         CommandGroup(replacing: .newItem) {
             Button("New Item") { desk.newThing() }.keyboardShortcut("n")
             Button("Add a Find…") { desk.addFind(store) }.keyboardShortcut("n", modifiers: [.command, .shift])
@@ -163,7 +176,7 @@ struct RootView: View {
                     case .task(let hit): TaskSheet(hit: hit)
                     case .sold: SoldSheet()
                     case .key: KeySheet()
-                    case .settings: SettingsScreen(isSheet: true)
+                    case .settings: SettingsScreen(isSheet: true).presentationSizing(.page)
                     }
                 }
                 .modifier(TestLook())
@@ -242,7 +255,7 @@ struct ItemsMenu: View {
             }
             Button { desk.newThing() } label: { Label("New item", systemImage: "plus") }
             if desk.isKept(store) { Button(role: .destructive) { desk.askRemove = true } label: { Label("Remove this item…", systemImage: "trash") } }
-        } label: { Label("Items", systemImage: "tray.full").labelStyle(.titleOnly) }
+        } label: { HStack(spacing: 5) { Image(systemName: "tray.full"); Text("Items") }.accessibilityElement(children: .combine) }
         .accessibilityIdentifier("items-menu")
     }
 }

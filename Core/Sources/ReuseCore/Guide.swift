@@ -8,19 +8,19 @@ public enum Guide {
     public struct Part: Sendable, Equatable, Identifiable { public let id, title, symbol, hex: String; public let lines: [String] }
 
     public static let parts: [Part] = [
-        Part(id: "item", title: "Item", symbol: "tag.fill", hex: Paint.violet, lines: [
+        Part(id: "item", title: "Item", symbol: "tag.fill", hex: Paint.indigo, lines: [
             "Say what you want; a model gives the best search.",
             "The line under the fields shows the words that are searched.",
             "Items holds everything you are looking for.",
         ]),
-        Part(id: "sites", title: "Where to look", symbol: "globe", hex: Paint.blue, lines: [
+        Part(id: "sites", title: "Where to look", symbol: "globe", hex: Paint.sky, lines: [
             "Tradera's ads show in the app once you have typed its free key.",
             "The other sites open with your search filled in.",
             "Add a site: search it for one word and paste the address you get.",
         ]),
-        Part(id: "results", title: "Results", symbol: "list.bullet.rectangle.portrait.fill", hex: Paint.green, lines: [
+        Part(id: "results", title: "Results", symbol: "list.bullet.rectangle.portrait.fill", hex: Paint.blue, lines: [
             "\"Usually sold for\" is the middle price of sales on Tradera in the last 4 months.",
-            "Tap it to see each sale.",
+            "The line under it opens every sale.",
             "Add a find brings an ad from another site into the list.",
         ]),
         Part(id: "risk", title: "Risk", symbol: "shield.lefthalf.filled", hex: Paint.amber, lines: [
@@ -40,7 +40,7 @@ public enum Guide {
         Sign(id: "high", symbol: "xmark.shield.fill", hex: "FF3B30", name: "Red shield with a cross", meaning: "High risk"),
         Sign(id: "star", symbol: "star.fill", hex: Paint.pink, name: "Star", meaning: "The ad names one of your wishes"),
         Sign(id: "older", symbol: "calendar", hex: Paint.orange, name: "Calendar on an ad", meaning: "Its title names an older year than you want"),
-        Sign(id: "out", symbol: "arrow.up.right", hex: Paint.slate, name: "Arrow up to the right", meaning: "Opens a web page"),
+        Sign(id: "out", symbol: "arrow.up.right.square", hex: Paint.slate, name: "Arrow out of a square", meaning: "Opens a web page"),
         Sign(id: "sent", symbol: "checkmark.circle.fill", hex: Paint.olive, name: "Tick in a circle", meaning: "A task was sent to PARAGON"),
     ]
 }

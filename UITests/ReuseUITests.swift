@@ -34,7 +34,7 @@ final class ReuseUITests: XCTestCase {
         task.tap()
         XCTAssertTrue(el(app, "task-save").waitForExistence(timeout: 10))
         el(app, "task-save").tap()
-        XCTAssertTrue(app.buttons["Task sent"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Task sent for MacBook Air 13 M3 16GB 2024"].waitForExistence(timeout: 10))
     }
 
     /// Without a key and without PARAGON the app still helps, and offers nothing that cannot work.

@@ -9,6 +9,9 @@ struct ItemScreen: View {
     @EnvironmentObject private var market: Market
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.openURL) private var openURL
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    #endif
     @FocusState private var wordsFocused: Bool
     @State private var filling = false
     @State private var fillNote: String?
@@ -25,17 +28,18 @@ struct ItemScreen: View {
         Form {
             StorageNotices()
             Section {
+                Group {
                 Field(name: "Describe it", symbol: "text.quote", colour: Theme.item) {
                     TextField("Describe it", text: text(\.describe), prompt: Text("What are you looking for?"), axis: .vertical)
-                        .lineLimit(2...6).focused($wordsFocused).accessibilityIdentifier("item-describe")
+                        .lineLimit(1...6).focused($wordsFocused).accessibilityIdentifier("item-describe")
                     if canFill {
                         Button { fill() } label: { Label(filling ? "Reading…" : "Fill in the rest", systemImage: "text.badge.checkmark") }
                             .buttonStyle(SoftButton(colour: Theme.item)).disabled(filling).padding(.top, 2).accessibilityIdentifier("item-fill")
                     }
                     if let fillNote { Text(fillNote).font(.footnote).foregroundStyle(.secondary) }
                 }
-                Field(name: "Model", symbol: "barcode", colour: Color(hex: Paint.blue)) {
-                    TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).accessibilityIdentifier("item-model")
+                Field(name: "Model", symbol: "barcode", colour: Color(hex: Paint.slate)) {
+                    TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).submitLabel(.search).onSubmit { desk.search(store, market) }.accessibilityIdentifier("item-model")
                 }
                 Field(name: "Price from – to", symbol: "banknote.fill", colour: Theme.results) {
                     HStack(spacing: 8) {
@@ -49,16 +53,12 @@ struct ItemScreen: View {
                     NumberField(name: "Year, this or newer", prompt: "Any", value: number(\.yearFrom), isYear: true).accessibilityIdentifier("item-year")
                 }
                 Field(name: "Wishes", symbol: "star.fill", colour: Color(hex: Paint.pink)) {
-                    TextField("Wishes", text: text(\.other), prompt: Text("16 GB, Swedish keyboard"), axis: .vertical).lineLimit(1...4).accessibilityIdentifier("item-other")
+                    TextField("Wishes", text: text(\.other), prompt: Text("For example 16 GB, Swedish keyboard"), axis: .vertical).lineLimit(1...4).accessibilityIdentifier("item-other")
                 }
-                Field(name: "Price when new", symbol: "sparkles", colour: Theme.new) {
-                    HStack(spacing: 8) {
-                        NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).accessibilityIdentifier("item-new")
-                        if thing.newPrice != nil { Text("kr").foregroundStyle(.secondary) }
-                        if let url = lookUp {
-                            Button { openURL(url) } label: { Label("Look up", systemImage: "arrow.up.right.square") }
-                                .buttonStyle(SoftButton(colour: Theme.new)).accessibilityHint("Opens Prisjakt").accessibilityIdentifier("item-lookup")
-                        }
+                Field(name: "Price when new", symbol: "shippingbox.fill", colour: Theme.new) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { newPrice; lookUpButton }
+                        VStack(alignment: .leading, spacing: 6) { newPrice; lookUpButton }
                     }
                 }
                 if paragon.state == .ready {
@@ -66,23 +66,29 @@ struct ItemScreen: View {
                         desk.edit(store) { $0.projectID = id; $0.projectTitle = title }
                     }.accessibilityIdentifier("item-project") }
                 }
+                }
+                .listRowBackground(Theme.card)
             } footer: {
                 let words = Search.words(thing)
                 if !words.isEmpty { Text("Searches for “\(words)”").accessibilityIdentifier("item-words") }
             }
+            // Right under the item: always in the same place, and nothing floats over what he typed.
+            Section {
+                Button { wordsFocused = false; desk.search(store, market) } label: {
+                    HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Search") }.foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 5)
+                }
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                .accessibilityIdentifier("item-search")
+            }
             if withServices { ServiceRows() }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden).background(Theme.page)
         .contentMargins(.top, 8, for: .scrollContent)
-        .safeAreaInset(edge: .bottom) {
-            Button { wordsFocused = false; desk.search(store, market) } label: {
-                Label("Search", systemImage: "magnifyingglass").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
-            }
-            .buttonStyle(.glassProminent).controlSize(.large)
-            .padding(.horizontal, 16).padding(.bottom, 8)
-            .accessibilityIdentifier("item-search")
-        }
-        .navigationTitle(thing.title)
+        #if os(iOS)
+        .navigationTitle(width == .compact ? thing.title : "Item")
+        #endif
         .inlineTitle()
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
@@ -100,6 +106,18 @@ struct ItemScreen: View {
         .screenID("item-screen")
     }
 
+    private var newPrice: some View {
+        HStack(spacing: 8) {
+            NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).accessibilityIdentifier("item-new")
+            if thing.newPrice != nil { Text("kr").foregroundStyle(.secondary) }
+        }
+    }
+    @ViewBuilder private var lookUpButton: some View {
+        if let url = lookUp {
+            Button { openURL(url) } label: { Label("Look up", systemImage: "arrow.up.right.square") }
+                .buttonStyle(SoftButton(colour: Theme.new)).fixedSize().accessibilityHint("Opens Prisjakt").accessibilityIdentifier("item-lookup")
+        }
+    }
     private var lookUp: URL? { Site(name: "Prisjakt", address: "https://www.prisjakt.nu/search?query={words}").search(Search.words(thing)) }
 
     private var canFill: Bool {
@@ -182,11 +200,19 @@ struct ServiceRows: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var market: Market
-    @State private var removing: Site?
+    /// The Mac's side column keeps its own look.
+    private var card: Color? {
+        #if os(macOS)
+        nil
+        #else
+        Theme.card
+        #endif
+    }
 
     var body: some View {
         Section {
             ForEach(store.data.allSites) { site in
+                HStack(spacing: 8) {
                 Toggle(isOn: Binding(get: { desk.thing(store).sites.contains(site.id) }, set: { on in
                     desk.edit(store) { t in t.sites.removeAll { $0 == site.id }; if on { t.sites.append(site.id) } }
                 })) {
@@ -198,22 +224,15 @@ struct ServiceRows: View {
                         }
                     }
                 }
-                .tint(Theme.site(site.id)).tightRow().accessibilityIdentifier("site-\(site.id)")
-                .contextMenu { if !site.isBuiltIn { edits(site) } }
-                #if os(iOS)
-                .swipeActions { if !site.isBuiltIn { edits(site) } }
-                #endif
+                .tint(Theme.site(site.id)).accessibilityIdentifier("site-\(site.id)")
+                if !site.isBuiltIn {
+                    Button { desk.sheet = .site(site.id) } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(SoftButton(colour: Theme.site(site.id))).fixedSize().accessibilityLabel("Edit \(site.name)")
+                }
+                }
+                .tightRow().listRowBackground(card)
             }
-            Button { desk.sheet = .site(nil) } label: { Label("Add a site", systemImage: "plus.circle.fill") }.tightRow().accessibilityIdentifier("site-add")
+            Button { desk.sheet = .site(nil) } label: { Label("Add a site", systemImage: "plus.circle.fill") }.tightRow().listRowBackground(card).accessibilityIdentifier("site-add")
         } header: { PartHeading(text: "Where to look", symbol: "globe", colour: Theme.services) }
-        .confirmationDialog("Remove “\(removing?.name ?? "")”?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { site in
-            Button("Remove", role: .destructive) { _ = store.removeSite(site.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in Text("Finds you added from it stay.") }
-    }
-    @ViewBuilder private func edits(_ site: Site) -> some View {
-        Button { removing = site } label: { Label("Remove", systemImage: "trash") }.tint(.red)
-        Button { desk.sheet = .site(site.id) } label: { Label("Rename", systemImage: "pencil") }.tint(Theme.site(site.id))
     }
 }
 
