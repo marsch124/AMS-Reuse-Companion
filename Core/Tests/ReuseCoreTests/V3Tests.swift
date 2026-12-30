@@ -99,6 +99,19 @@ final class V3Tests: XCTestCase {
         XCTAssertEqual(Fault.found(title: "iPhone vattenskadad"), .broken)
         for t in ["Inga sprickor", "Skärmskyddet har en spricka", "Funkar bra, ej repad", "Går inte att skicka"] { XCTAssertNil(Fault.found(title: "Lampa", about: t), t) }
     }
+    func testWarningsTheSecondTime() {
+        for t in ["Du måste verifiera dig med BankID via länken", "Köparen legitimerar sig med BankID innan köp", "Inloggning med BankID via länken jag skickar", "Identifiera dig med BankID så skickar jag varan", "Ingen frakt, handpenning krävs", "Ingen frakt, deposition 500 kr"] { XCTAssertFalse(Alarm.found(t).isEmpty, t) }
+        for t in ["Inget förskott, handpenning eller liknande", "Jag tar inte emot swish i förskott, handpenning eller deposition", "Ingen handpenning, förskott eller swish innan", "Perfekt för dig som reser utomlands"] { XCTAssertEqual(Alarm.found(t), [], t) }
+        for t in ["Soffa i krossad sammet", "Väggfäste, säljes då min tv gick sönder", "Går inte att ladda ner appen till den"] { XCTAssertNil(Fault.found(title: "Lampa", about: t), t) }
+    }
+    /// A field typed and typed back leaves only a time: the mixture must still be newer than both.
+    func testAMixtureIsAlwaysNewer() {
+        let base = Thing(id: "t", model: "Lamp", now: Date(timeIntervalSince1970: 100))
+        var a = base; a.priceTo = 1; a = a.stamped(from: base, now: Date(timeIntervalSince1970: 200)); var a2 = a; a2.priceTo = nil; a2 = a2.stamped(from: a, now: Date(timeIntervalSince1970: 201))
+        var b = base; b.other = "x"; b = b.stamped(from: base, now: Date(timeIntervalSince1970: 300))
+        let one = ReuseData.merged(ReuseData(things: [a2]), ReuseData(things: [b])).things[0]
+        XCTAssertGreaterThan(one.meta.modifiedAt, b.meta.modifiedAt); XCTAssertEqual(ReuseData.merged(ReuseData(things: [one]), ReuseData(things: [b])).things[0], one)
+    }
     func testAnAdThatLeftTheSearchKeepsItsRisk() {
         var m = Mark(thingID: "t", ad: "tradera-9"); m.kept = true; m.title = "Lamp"; m.price = 900; m.risk = Risk.Level.high.rawValue
         let hit = Results.hits(thing: Thing(id: "t", model: "Lamp"), finds: [], listings: [], ratings: [:], usual: nil, marks: [m.ad: m], order: .risk)[0]

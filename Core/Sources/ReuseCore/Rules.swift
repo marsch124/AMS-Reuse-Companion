@@ -125,6 +125,9 @@ public enum Fault: String, Equatable, Sendable {
             if dead(t, i) { return .broken }
             guard !denied(t, i), !packing.contains(where: next.hasPrefix) else { continue }
             if isLocked(w), !doors.contains(where: next.hasPrefix), isTitle || !["låst", "låsta", "locked"].contains(w) || t[max(0, i - 3)..<min(t.count, i + 5)].contains(where: makers.contains) { return .locked }
+            // A fabric; and another thing that broke: "säljes då min tv gick sönder".
+            if w.hasPrefix("krossa"), ["sammet", "is"].contains(next) { continue }
+            if w == "sönder", i > 0, ["gick", "gått"].contains(t[i - 1]), t[max(0, i - 5)..<i].contains(where: ["min", "gamla", "förra"].contains) { continue }
             // A cracked screen protector is not a cracked screen.
             if broken(w), !t[max(0, i - 4)..<i].contains(where: { $0.contains("skydd") }) { return .broken }
             guard isTitle else { continue }
@@ -149,7 +152,7 @@ public enum Fault: String, Equatable, Sendable {
             if not.contains(t[safe: i + 1] ?? "") { end = i + 1 } else if small.contains(t[safe: i + 1] ?? ""), not.contains(t[safe: i + 2] ?? "") { end = i + 2 } else { return false }
         } else if t[i] == "not", t[safe: i + 1] == "working" { end = i + 1 }
         // "Går inte att starta"
-        else if t[i] == "går", not.contains(t[safe: i + 1] ?? ""), t[safe: i + 2] == "att", ["starta", "ladda", "använda"].contains(t[safe: i + 3] ?? "") { end = i + 3 }
+        else if t[i] == "går", not.contains(t[safe: i + 1] ?? ""), t[safe: i + 2] == "att", ["starta", "ladda", "använda"].contains(t[safe: i + 3] ?? ""), !["ner", "ned", "upp", "hem"].contains(t[safe: i + 4] ?? "") { end = i + 3 }
         else { return false }
         return !["med", "till", "ihop", "tillsammans", "for", "with"].contains(t[safe: end + 1] ?? "")
     }

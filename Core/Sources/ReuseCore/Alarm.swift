@@ -15,10 +15,14 @@ public struct Alarm: Equatable, Hashable, Sendable {
         (#"\b(?:deposit|deposition\w*)\b"#, .payFirst),
         (#"\b(?:bankid|bank-id|presentkort|gift ?cards?|western union|bitcoin|krypto\w*|crypto\w*)\b"#, .oddMoney),
         (#"\b(?:whatsapp|whats app|telegram)\b"#, .outside),
-        (#"\b(?:befinner mig utomlands|jag är utomlands|är utomlands|(?:bor|jobbar|arbetar|reser) utomlands|i am abroad|i'm abroad|currently abroad)\b"#, .away),
+        (#"\b(?:befinner mig utomlands|jag är utomlands|är utomlands|bor utomlands|(?:jag|vi) (?:jobbar|arbetar|reser) utomlands|i am abroad|i'm abroad|currently abroad)\b"#, .away),
     ]
     /// "Verifierad med BankID" is how a site knows its sellers; it asks him for nothing.
-    private static let proof = ["verifier", "legitimer", "identifier", "inlogg", "verified"]
+    private static let proof: Set<String> = ["verifierad", "verifierat", "legitimerad", "verified"]
+    /// With one of these beside it he is asked to do something.
+    private static let asks = ["länk", "link", "dig", "du", "köpare"]
+    /// After "handpenning" these say that it IS wanted.
+    private static let wanted: Set<String> = ["krävs", "kräver", "önskas", "behövs", "gäller", "först", "tack", "innan"]
     private static let compiled: [(NSRegularExpression, Kind)] = patterns.compactMap { p, k in (try? NSRegularExpression(pattern: p, options: .caseInsensitive)).map { ($0, k) } }
     private static let no: Set<String> = ["ingen", "inget", "inga", "inte", "ej", "aldrig", "utan", "no", "not", "never", "without", "don't"]
     /// The heaviest first; each kind once.
@@ -35,7 +39,14 @@ public struct Alarm: Equatable, Hashable, Sendable {
                 near += words(text[r])
                 near += words(after).prefix(2)
                 if near.contains(where: no.contains) { continue }
-                if words(text[r]).contains("bankid"), words(before).suffix(4).contains(where: { w in proof.contains { w.hasPrefix($0) } }) { continue }
+                let near4 = words(before).suffix(4), rest = text[r.upperBound...].prefix(80).split(omittingEmptySubsequences: false) { ".!?\n;".contains($0) }.first ?? ""
+                if words(text[r]).contains("bankid"), near4.contains(where: proof.contains) || (near4.contains("legitimerar") && near4.contains("mig")),
+                   !(words(before) + words(rest)).contains(where: { w in asks.contains { $0.count > 3 ? w.hasPrefix($0) : w == $0 } }) { continue }
+                // One "no" covers a list: "inget förskott, handpenning eller liknande".
+                let listed = words(before), bare = words(text[r]).count == 1
+                if (bare && listed.count <= 1) || listed.last == "eller", !words(after).prefix(2).contains(where: wanted.contains), !after.contains(where: \.isNumber),
+                   let part = text[..<r.lowerBound].suffix(160).split(omittingEmptySubsequences: false, whereSeparator: { ".!?\n;".contains($0) }).last?.split(separator: ",", omittingEmptySubsequences: false).dropLast().last,
+                   words(part).contains(where: no.contains) { continue }
                 out.append(Alarm(quote: String(text[r]).trimmed, kind: kind))
                 break
             }

@@ -52,7 +52,8 @@ func mergedFields<T: Record>(_ winner: T, _ other: T) -> T {
     var meta = winner.meta
     meta.fields = times
     // Neither device has seen this mixture yet: it is newer than both, also for a device on an older version.
-    if out != a { meta.modifiedAt = max(winner.meta.modifiedAt, other.meta.modifiedAt).addingTimeInterval(0.001).toMillisecond; meta.stampedAt = meta.modifiedAt }
+    // Also when only a time was taken over: two texts with one moment would be rewritten by 0.2 and 0.3 in turns.
+    meta.modifiedAt = max(winner.meta.modifiedAt, other.meta.modifiedAt).addingTimeInterval(0.001).toMillisecond; meta.stampedAt = meta.modifiedAt
     out["id"] = .string(winner.id)
     guard let d = try? JSONEncoder.line.encode(meta), let m = try? JSONDecoder().decode(JSONValue.self, from: d) else { return winner }
     out["meta"] = m
