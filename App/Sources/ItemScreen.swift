@@ -4,14 +4,13 @@ import ReuseCore
 /// What he wants to buy. Everything typed is kept at once; Search is the one main button.
 struct ItemScreen: View {
     var withServices: Bool
+    /// The iPad shows the item's name over the results next to it.
+    var besideResults = false
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var market: Market
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.openURL) private var openURL
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var width
-    #endif
     @FocusState private var wordsFocused: Bool
     @State private var filling = false
     @State private var fillNote: String?
@@ -87,7 +86,7 @@ struct ItemScreen: View {
         .scrollContentBackground(.hidden).background(Theme.page)
         .contentMargins(.top, 8, for: .scrollContent)
         #if os(iOS)
-        .navigationTitle(width == .compact ? thing.title : "Item")
+        .navigationTitle(besideResults ? "Item" : thing.title)
         #endif
         .inlineTitle()
         #if os(iOS)

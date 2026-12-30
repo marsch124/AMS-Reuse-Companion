@@ -221,7 +221,7 @@ struct RootView: View {
             }
         } else {
             NavigationSplitView {
-                ItemScreen(withServices: true).navigationSplitViewColumnWidth(min: 320, ideal: 370, max: 440)
+                ItemScreen(withServices: true, besideResults: true).navigationSplitViewColumnWidth(min: 320, ideal: 370, max: 440)
             } detail: { NavigationStack { ResultsScreen() } }
             .navigationSplitViewStyle(.balanced)
         }
