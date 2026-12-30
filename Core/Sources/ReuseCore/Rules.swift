@@ -48,17 +48,19 @@ public enum Search {
     }
     private static func denied(_ ad: [String], _ at: Range<Int>) -> Bool {
         ad[max(0, at.lowerBound - 3)..<at.lowerBound].contains(where: ["utan", "ingen", "inget", "inga", "ej", "inte", "saknar", "saknas", "no", "not", "without"].contains)
-            || ad[at.upperBound..<min(ad.count, at.upperBound + 3)].contains(where: ["saknas", "ej", "inte", "missing"].contains)
+            || ad[at.upperBound..<min(ad.count, at.upperBound + 3)].contains(where: ["saknas", "ej", "inte", "missing", "broken"].contains)
+            // "Skärmen är sprucken", "trasig skärm": there, but no good.
+            || ad[max(0, at.lowerBound - 2)..<min(ad.count, at.upperBound + 3)].contains { w in ["sprucken", "sprucket", "trasig", "dalig", "defekt"].contains(where: w.hasPrefix) }
     }
     private static func tokens(_ s: String) -> [String] {
         s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "sv_SE")).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
     }
     /// Short words count only as they stand, longer ones also with an ending. Written without dots and rings, as `tokens` gives them.
-    private static let swedish: [String: [String]] = ["wood": ["tra", "massivtra"], "oak": ["ek", "ektra", "massivek"], "blue": ["bla", "blatt", "blaa"], "green": ["gron", "gront", "grona"]]
+    private static let swedish: [String: [String]] = ["wood": ["tra", "massivtra"], "oak": ["ek", "ektra", "massivek"], "blue": ["bla", "blatt", "blaa"], "green": ["gron", "gront", "grona"], "black": ["svart", "svarta"]]
     private static let swedishStarts: [String: [String]] = [
         "swedish": ["svensk"], "keyboard": ["tangentbord"], "charger": ["laddare", "originalladdare"], "receipt": ["kvitto", "originalkvitto"], "warranty": ["garanti"],
         "box": ["kartong", "originalkartong"], "case": ["fodral", "vaska"], "leather": ["lader", "skinn"], "wireless": ["tradlos"], "battery": ["batteri"], "screen": ["skarm"],
-        "unused": ["oanvand"], "complete": ["komplett"], "manual": ["bruksanvisning"], "black": ["svart"],
+        "unused": ["oanvand"], "complete": ["komplett"], "manual": ["bruksanvisning"],
     ]
     /// The newest year named in a title, when it reads as a year of making (1950 to next year).
     public static func year(in title: String, thisYear: Int = Calendar.current.component(.year, from: Date())) -> Int? {

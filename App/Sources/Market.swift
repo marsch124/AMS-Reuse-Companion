@@ -104,6 +104,7 @@ final class Market: ObservableObject {
         guard found[id] == nil else { return }
         if isTest {
             if id == "thing-mac", hasKey, !LaunchArg.has("-notSearched") { found[id] = Market.sample(words: "MacBook Air M3", from: 4000, to: 10000) }
+            if LaunchArg.has("-checking"), found[id] != nil { found[id]?.sold = []; found[id]?.ratings = [:]; readingSold.insert(id); readingRatings[id] = 1 }
             return
         }
         if let d = try? Data(contentsOf: folder.appendingPathComponent(id + ".json")), let f = try? JSONDecoder().decode(Found.self, from: d) { found[id] = f }
@@ -208,11 +209,13 @@ final class Market: ObservableObject {
         guard !left.isEmpty else { return }
         readingRatings[id, default: 0] += 1
         while !left.isEmpty, turn[id] == mine {
-            let batch = left.prefix(5); left.removeFirst(batch.count)
+            let batch = left.prefix(5), before = got.count; left.removeFirst(batch.count)
             await withTaskGroup(of: (Int, SellerRecord?).self) { group in
                 for s in batch { group.addTask { (s, try? TraderaAPI.readRatings(await self.ask(TraderaAPI.ratings(sellerID: s, key: key)))) } }
                 for await (s, r) in group { if let r { got[s] = r } }
             }
+            // Not one of five came: the line hangs or the limit is reached. The rest is not waited for.
+            if got.count == before { break }
         }
         // Shown in one go, so the list does not jump about while he reads it.
         guard turn[id] == mine else { return }

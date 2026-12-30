@@ -64,6 +64,7 @@ final class RulesTests: XCTestCase {
         func none(_ w: String, _ ad: String, line: UInt = #line) { XCTAssertEqual(Search.fulfilled([w], by: ad), [], line: line) }
         none("blue", "bland annat"); none("wood", "extra Tradera trasig transport"); none("oak", "Hifi ekvalizer"); none("leather", "Kläder")
         none("Swedish keyboard", "svensksåld. Engelskt tangentbord (US)"); none("charger", "utan laddare"); none("warranty", "Ingen garanti"); none("receipt", "kvitto saknas")
+        none("screen", "Skärmen är sprucken"); none("battery", "Batteriet är dåligt"); none("black", "Svartvit skrivare")
         none("6 GB", "16 GB"); none("laddare", "Säljes utan laddare")
         XCTAssertEqual(Search.fulfilled(["blue", "wood", "16 GB", "charger"], by: "Blått bord i trä, 16GB. Originalladdare ingår"), ["blue", "wood", "16 GB", "charger"])
     }
