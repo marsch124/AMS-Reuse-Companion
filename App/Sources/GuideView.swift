@@ -33,9 +33,9 @@ struct WhatsNewView: View {
         Form {
             ForEach(ChangeLog.entries) { e in
                 Section {
-                    group("New", e.new, Paint.green, "plus.circle.fill")
+                    group("New", e.new, Paint.navy, "plus.circle.fill")
                     group("Changed", e.changed, Paint.blue, "arrow.left.arrow.right.circle.fill")
-                    group("Fixed", e.fixed, Paint.orange, "bandage.fill")
+                    group("Fixed", e.fixed, Paint.rose, "bandage.fill")
                 } header: { Text("Version \(e.version), \(e.date)").font(.headline).textCase(nil) }
             }
         }

@@ -2,6 +2,8 @@ import Foundation
 
 // Every record decodes TOLERANTLY towards what is MISSING: a missing key gets its default and an unknown key is
 // ignored — so a newer version never fails to read an older file, and an older device never fails to read a newer one.
+// What a newer version has added is not only ignored but KEPT: every record carries the keys it does not know in `extra`
+// and writes them back untouched (since 0.2), so a device on an older version may go on saving without losing anything.
 // But a key that is THERE with the wrong kind of value makes the record unreadable, and an unreadable record is kept
 // exactly as it is in the file (see `lossy`), never replaced by defaults: defaults would be saved back and the real
 // content lost (the safe-reading rule).
@@ -56,6 +58,56 @@ public enum JSONValue: Codable, Equatable, Sendable {
     func decoded<T: Decodable>(_ type: T.Type) -> T? {
         guard let bytes = try? JSONEncoder().encode(self) else { return nil }
         return try? JSONDecoder.app.decode(T.self, from: bytes)
+    }
+}
+
+/// The keys of a record this version does not know, kept as they are and written back with it.
+public typealias Extra = [String: JSONValue]
+private struct AnyKey: CodingKey {
+    var stringValue: String; var intValue: Int? { nil }
+    init(_ s: String) { stringValue = s }
+    init?(stringValue: String) { self.init(stringValue) }
+    init?(intValue: Int) { nil }
+}
+public extension Decoder {
+    /// Everything here that is not one of the known keys.
+    func extra<K: CodingKey & CaseIterable>(besides known: K.Type) throws -> Extra {
+        let mine = Set(known.allCases.map(\.stringValue)), c = try container(keyedBy: AnyKey.self)
+        var out = Extra()
+        for k in c.allKeys where !mine.contains(k.stringValue) { out[k.stringValue] = try c.decode(JSONValue.self, forKey: k) }
+        return out
+    }
+}
+public extension Encoder {
+    func write(_ extra: Extra) throws {
+        guard !extra.isEmpty else { return }
+        var c = container(keyedBy: AnyKey.self)
+        for (k, v) in extra { try c.encode(v, forKey: AnyKey(k)) }
+    }
+}
+public extension JSONValue {
+    subscript(_ key: String) -> JSONValue? { if case .object(let o) = self { return o[key] }; return nil }
+    var text: String? { if case .string(let s) = self { return s }; return nil }
+    /// One line with its keys in order: the same on every device.
+    var line: String { (try? JSONEncoder.line.encode(self)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+
+    /// Two devices' copies of something a newer version added. A list of records is merged record by record, the
+    /// newest change winning, exactly as the known lists are; anything else is settled the same way on every device.
+    static func merged(_ a: JSONValue, _ b: JSONValue) -> JSONValue {
+        if a == b { return a }
+        if case .array(let x) = a, case .array(let y) = b {
+            func id(_ v: JSONValue) -> String? { v["id"]?.text }
+            guard (x + y).allSatisfy({ id($0) != nil }) else { return a.line > b.line ? a : b }
+            var byID: [String: JSONValue] = [:], order: [String] = []
+            for v in x + y {
+                let i = id(v)!
+                guard let have = byID[i] else { byID[i] = v; order.append(i); continue }
+                let h = have["meta"]?["modifiedAt"]?.text ?? "", n = v["meta"]?["modifiedAt"]?.text ?? ""
+                if n > h || (n == h && v.line > have.line) { byID[i] = v }
+            }
+            return .array(order.compactMap { byID[$0] })
+        }
+        return a.line > b.line ? a : b
     }
 }
 

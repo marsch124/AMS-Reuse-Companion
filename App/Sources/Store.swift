@@ -22,6 +22,7 @@ enum FileState: Equatable {
 enum StoreFiles {
     static let containerID = "iCloud.com.schabbauer.AMSReuseCompanion"
     static let fileName = "reuse.json"
+    static let cloudFull = "Your iCloud is full"
     /// This device's own folder, outside iCloud.
     static func localRoot() -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AMSReuseCompanion")
@@ -107,6 +108,8 @@ final class Store: ObservableObject {
 
     var needsUpdate: Bool { data.isFromNewerVersion }
     var inCloud: Bool { place?.inCloud ?? false }
+    /// iCloud Drive is off for the app or the device: the screen shows the way to switch it on.
+    var isCloudOff: Bool { place != nil && !inCloud && (!isTestRun || LaunchArg.has("-cloudOff")) }
     /// The iCloud line in Settings.
     var cloudLine: String {
         guard let place else { return "Looking …" }
@@ -241,6 +244,9 @@ final class Store: ObservableObject {
     /// What a look found, taken in on the screen's thread. The rules are the same as in 0.1.
     private func apply(_ r: Disk.Look) {
         if place != r.place { place = r.place }
+        var silent = false
+        if case .absent = r.found { silent = r.place.inCloud && !r.listKnown }
+        if cloudSilent != silent { cloudSilent = silent }
         // A file written while iCloud was off (first look only): merged like any other copy of this device.
         if let offline = r.offline { setData(ReuseData.merged(data, offline)) }
         switch r.found {
@@ -329,6 +335,8 @@ final class Store: ObservableObject {
     /// This device went on without having read the shared file (it held nothing). Until iCloud has listed its folder,
     /// nothing is written.
     private var startedEmpty = false
+    /// iCloud is on but has not said yet what exists in the app's folder: an empty list may only look empty.
+    @Published private var cloudSilent = false
     /// While looking, looks once more after 11 seconds (no iCloud event may come when there is no file at all).
     private func scheduleLookAgain() {
         guard lookAgain == nil else { return }
@@ -367,9 +375,12 @@ final class Store: ObservableObject {
         case .damaged: return "The shared file could not be read. It is kept untouched under Safety copies. What you change is saved on this device until you restore a copy."
         case .ready:
             if needsUpdate { return "A newer version of the app saved your data. Update this device first." }
-            if !inCloud && !isTestRun { return "Saved on this device only: iCloud Drive is not on for the app." }
+            if isCloudOff { return "iCloud Drive is off. Everything is saved on this \(Device.word) only." }
             if accountChanged { return "This device changed iCloud account. What it held for the previous account is set aside and was not moved over." }
             if data.counts.unreadable > 0 { return "\(data.counts.unreadable) entries in the file could not be read. They stay untouched in the file and are not shown." }
+            if cloudState == StoreFiles.cloudFull || (isTestRun && LaunchArg.has("-cloudFull")) { return "Your iCloud is full. Everything is safe on this \(Device.word), but your other devices do not get it. Free some space in iCloud." }
+            if cloudState.hasPrefix("Upload failed") { return "iCloud did not take the last change. It is safe on this \(Device.word) and is sent again by itself." }
+            if cloudSilent, data.holdsNothing { return "iCloud has not answered yet. If you have items on another device, they show here as soon as it does." }
             if waitingToShare { return "Changes are waiting to be sent to iCloud." }
             return nil
         }
@@ -576,6 +587,15 @@ final class Store: ObservableObject {
         if fileState == .damaged { sharedLoaded = true; setState(.ready) }     // the person chose what the file shall hold
         saveNow()
         return true
+    }
+
+    // MARK: Half-typed ads
+
+    /// What he typed for an ad and has not saved: kept on this device only, so it is there again when the app was
+    /// closed while he looked at the ad.
+    func typed(_ key: String) -> Find? { defaults.data(forKey: "typed-" + key).flatMap { try? JSONDecoder.app.decode(Find.self, from: $0) } }
+    func keepTyped(_ key: String, _ find: Find?) {
+        if let find, let d = try? JSONEncoder.line.encode(find) { defaults.set(d, forKey: "typed-" + key) } else { defaults.removeObject(forKey: "typed-" + key) }
     }
 
     // MARK: Changes, the only way in
@@ -927,6 +947,7 @@ final class Disk: @unchecked Sendable {
         let keys: Set<URLResourceKey> = [.ubiquitousItemDownloadingStatusKey, .ubiquitousItemIsDownloadingKey, .ubiquitousItemIsUploadingKey,
                                          .ubiquitousItemIsUploadedKey, .ubiquitousItemDownloadingErrorKey, .ubiquitousItemUploadingErrorKey]
         guard let v = try? p.dataURL.resourceValues(forKeys: keys) else { return "No shared file yet" }
+        if let e = v.ubiquitousItemUploadingError as NSError?, e.domain == NSCocoaErrorDomain, e.code == NSUbiquitousFileNotUploadedDueToQuotaError { return StoreFiles.cloudFull }
         if let e = v.ubiquitousItemUploadingError { return "Upload failed: \(e.localizedDescription)" }
         if let e = v.ubiquitousItemDownloadingError { return "Download failed: \(e.localizedDescription)" }
         if v.ubiquitousItemIsDownloading == true { return "Downloading…" }
@@ -986,7 +1007,8 @@ final class Disk: @unchecked Sendable {
                 }
             }
             // A file a newer version saved is never written by this older one.
-            guard toWrite.format <= ReuseData.currentFormat else { held = true; return }
+            // One that says this version may write it (`least`) is written, with everything unknown kept.
+            guard !toWrite.isFromNewerVersion else { held = true; return }
             if same { return }
             do {
                 let bytes = try JSONEncoder.app.encode(toWrite)

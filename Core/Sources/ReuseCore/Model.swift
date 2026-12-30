@@ -1,7 +1,9 @@
 import Foundation
 
 // Everything AMS Reuse Companion stores. One file in iCloud (`reuse.json`), merged record by record.
-// 🚨 A new stored field anywhere in here: raise `ReuseData.currentFormat` by one in the same version.
+// 🚨 A new stored field anywhere in here: raise `ReuseData.currentFormat` by one in the same version (0.1 then stops
+// saving, because it would drop the field) and leave `ReuseData.leastFormat` alone: from 0.2 on every version keeps what
+// it does not know. Raise `leastFormat` only when the MEANING of something old changes, because that locks older devices.
 // 🚨 Nothing real ever lives in this repository: every example, test and picture uses invented values.
 
 /// What every record carries.
@@ -10,13 +12,20 @@ public struct Meta: Codable, Equatable, Sendable {
     public var modifiedAt: Date
     /// Removed records stay as a tombstone so the removal reaches the other devices.
     public var deletedAt: Date?
+    public var extra: Extra = [:]
     public init(now: Date = .stamp) { createdAt = now; modifiedAt = now; deletedAt = nil }
-    enum CodingKeys: String, CodingKey { case createdAt, modifiedAt, deletedAt }
+    enum CodingKeys: String, CodingKey, CaseIterable { case createdAt, modifiedAt, deletedAt }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         createdAt = try c.get(.createdAt, Date(timeIntervalSince1970: 0))
         modifiedAt = try c.get(.modifiedAt, createdAt)
         deletedAt = try c.opt(.deletedAt)
+        extra = try d.extra(besides: CodingKeys.self)
+    }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(createdAt, forKey: .createdAt); try c.encode(modifiedAt, forKey: .modifiedAt); try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        try e.write(extra)
     }
     public mutating func touch(_ now: Date = .stamp) { modifiedAt = now }
 }
@@ -27,6 +36,8 @@ public struct Thing: Record, Sendable {
     public static let kindName = "Thing"
     public var id: String
     public var meta: Meta
+    /// What a newer version of the app added: kept and written back untouched.
+    public var extra: Extra = [:]
     /// In his own words.
     public var describe: String
     public var model: String
@@ -50,7 +61,7 @@ public struct Thing: Record, Sendable {
         self.id = id; meta = Meta(now: now); self.describe = describe; self.model = model; self.yearFrom = yearFrom; self.other = other
         self.priceFrom = priceFrom; self.priceTo = priceTo; self.newPrice = newPrice; self.projectID = projectID; self.projectTitle = projectTitle; self.sites = sites
     }
-    enum CodingKeys: String, CodingKey { case id, meta, describe, model, yearFrom, other, priceFrom, priceTo, newPrice, projectID, projectTitle, sites }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, describe, model, yearFrom, other, priceFrom, priceTo, newPrice, projectID, projectTitle, sites }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -59,6 +70,15 @@ public struct Thing: Record, Sendable {
         priceFrom = try c.opt(.priceFrom); priceTo = try c.opt(.priceTo); newPrice = try c.opt(.newPrice)
         projectID = try c.opt(.projectID); projectTitle = try c.get(.projectTitle, "")
         sites = try c.get(.sites, Site.builtIn.map(\.id))
+        extra = try d.extra(besides: CodingKeys.self)
+    }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(meta, forKey: .meta); try c.encode(describe, forKey: .describe); try c.encode(model, forKey: .model)
+        try c.encodeIfPresent(yearFrom, forKey: .yearFrom); try c.encode(other, forKey: .other)
+        try c.encodeIfPresent(priceFrom, forKey: .priceFrom); try c.encodeIfPresent(priceTo, forKey: .priceTo); try c.encodeIfPresent(newPrice, forKey: .newPrice)
+        try c.encodeIfPresent(projectID, forKey: .projectID); try c.encode(projectTitle, forKey: .projectTitle); try c.encode(sites, forKey: .sites)
+        try e.write(extra)
     }
     /// A short name for menus and headings: the model, else the first words of the description.
     public var title: String {
@@ -98,6 +118,8 @@ public struct Find: Record, Sendable {
     public static let kindName = "Find"
     public var id: String
     public var meta: Meta
+    /// What a newer version of the app added: kept and written back untouched.
+    public var extra: Extra = [:]
     public var thingID: String
     public var title: String
     public var price: Int?
@@ -114,7 +136,7 @@ public struct Find: Record, Sendable {
         self.id = id; meta = Meta(now: now); self.thingID = thingID; self.title = title; self.price = price; self.link = link; self.site = site
         self.seller = seller.rawValue; self.wantsPaymentFirst = wantsPaymentFirst; self.canMeet = canMeet
     }
-    enum CodingKeys: String, CodingKey { case id, meta, thingID, title, price, link, site, seller, wantsPaymentFirst, canMeet }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, thingID, title, price, link, site, seller, wantsPaymentFirst, canMeet }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -123,6 +145,25 @@ public struct Find: Record, Sendable {
         title = try c.get(.title, ""); price = try c.opt(.price); link = try c.get(.link, ""); site = try c.get(.site, "")
         seller = try c.get(.seller, SellerKind.unknown.rawValue)
         wantsPaymentFirst = try c.get(.wantsPaymentFirst, false); canMeet = try c.get(.canMeet, false)
+        extra = try d.extra(besides: CodingKeys.self)
+    }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(meta, forKey: .meta); try c.encode(thingID, forKey: .thingID); try c.encode(title, forKey: .title)
+        try c.encodeIfPresent(price, forKey: .price); try c.encode(link, forKey: .link); try c.encode(site, forKey: .site); try c.encode(seller, forKey: .seller)
+        try c.encode(wantsPaymentFirst, forKey: .wantsPaymentFirst); try c.encode(canMeet, forKey: .canMeet)
+        try e.write(extra)
+    }
+    /// Takes in what he pasted. Another ad's link means another ad: nothing of the one before stays.
+    public mutating func take(_ r: AdText.Read, sites: ReuseData) {
+        if let l = r.link {
+            if !link.trimmed.isEmpty, Web.url(link)?.absoluteString != Web.url(l)?.absoluteString {
+                title = ""; price = nil; seller = SellerKind.unknown.rawValue; wantsPaymentFirst = false; canMeet = false
+            }
+            link = l; site = sites.site(ofLink: l)?.id ?? Site.other
+        }
+        if let p = r.price { price = p }
+        if let t = r.title { title = t }
     }
     public var knownSeller: SellerKind { SellerKind(rawValue: seller) ?? .unknown }
 }
@@ -134,8 +175,12 @@ public struct Site: Record, Sendable {
     public static let kindName = "Site"
     /// What stands in an address where the search words go.
     public static let mark = "{words}"
+    /// The id an ad carries when its address belongs to no site in the list.
+    public static let other = "other"
     public var id: String
     public var meta: Meta
+    /// What a newer version of the app added: kept and written back untouched.
+    public var extra: Extra = [:]
     public var name: String
     /// The address of a search, with `{words}` where the words go.
     public var address: String
@@ -143,12 +188,18 @@ public struct Site: Record, Sendable {
     public init(id: String = newID("site"), name: String, address: String, now: Date = .stamp) {
         self.id = id; meta = Meta(now: now); self.name = name; self.address = address
     }
-    enum CodingKeys: String, CodingKey { case id, meta, name, address }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, name, address }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         meta = try c.get(.meta, Meta(now: Date(timeIntervalSince1970: 0)))
         name = try c.get(.name, ""); address = try c.get(.address, "")
+        extra = try d.extra(besides: CodingKeys.self)
+    }
+    public func encode(to e: Encoder) throws {
+        var c = e.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id); try c.encode(meta, forKey: .meta); try c.encode(name, forKey: .name); try c.encode(address, forKey: .address)
+        try e.write(extra)
     }
 
     private static let start = Date(timeIntervalSince1970: 0)
@@ -202,7 +253,13 @@ public extension String {
 public struct ReuseData: Codable, Equatable, Sendable {
     /// Raised by one whenever a stored field is added.
     public static let currentFormat = 1
+    /// The oldest format whose meaning this version still writes.
+    public static let leastFormat = 1
     public var format: Int
+    /// The lowest format a version must know to be allowed to write this file; nil = `format` itself (files of 0.1).
+    public var least: Int?
+    /// Whole parts of the file a newer version added: kept and written back untouched.
+    public var extra: Extra = [:]
     public var things: [Thing]
     public var finds: [Find]
     /// Only the sites he added; the four built-in ones are part of the app.
@@ -215,10 +272,11 @@ public struct ReuseData: Codable, Equatable, Sendable {
     public init(things: [Thing] = [], finds: [Find] = [], sites: [Site] = []) {
         format = ReuseData.currentFormat; self.things = things; self.finds = finds; self.sites = sites
     }
-    enum CodingKeys: String, CodingKey { case format, things, finds, sites }
+    enum CodingKeys: String, CodingKey, CaseIterable { case format, least, things, finds, sites }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
-        format = try c.get(.format, 1)
+        format = try c.get(.format, 1); least = try c.opt(.least)
+        extra = try d.extra(besides: CodingKeys.self)
         let t: (items: [Thing], unreadable: [JSONValue]) = try c.lossy(.things)
         let f: (items: [Find], unreadable: [JSONValue]) = try c.lossy(.finds)
         let s: (items: [Site], unreadable: [JSONValue]) = try c.lossy(.sites)
@@ -228,7 +286,8 @@ public struct ReuseData: Codable, Equatable, Sendable {
     }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
-        try c.encode(format, forKey: .format)
+        try c.encode(format, forKey: .format); try c.encodeIfPresent(least, forKey: .least)
+        try e.write(extra)
         var t = c.nestedUnkeyedContainer(forKey: .things)
         for x in things { try t.encode(x) }; for x in unreadableThings { try t.encode(x) }
         var f = c.nestedUnkeyedContainer(forKey: .finds)
@@ -237,8 +296,9 @@ public struct ReuseData: Codable, Equatable, Sendable {
         for x in sites { try s.encode(x) }; for x in unreadableSites { try s.encode(x) }
     }
 
-    /// A file written by a newer version of the app: this version shows it but never writes over it.
-    public var isFromNewerVersion: Bool { format > ReuseData.currentFormat }
+    /// A file only a newer version understands: this version shows it but never writes over it. A newer file that says
+    /// this version may write it (`least`) is written, with everything unknown kept.
+    public var isFromNewerVersion: Bool { (least ?? format) > ReuseData.currentFormat }
 
     /// The newest first.
     public var liveThings: [Thing] {
@@ -261,10 +321,31 @@ public struct ReuseData: Codable, Equatable, Sendable {
         return allSites.first { s in Web.url(s.address.replacingOccurrences(of: Site.mark, with: "x"))?.host.map { core($0.lowercased()) == core(host) } ?? false }
     }
 
+    /// The site a false address pretends to be: he chose the site and the address is somebody else's, or the address
+    /// carries the site's name ("blocket-betalning.com"). Only the address is read, never the page.
+    public func falseSite(link: String, site id: String) -> FalseSite? {
+        guard let url = Web.url(link), let host = url.host?.lowercased() else { return nil }
+        // A site he knows, only another one than chosen: a slip, not a trick.
+        if site(ofLink: link) != nil { return nil }
+        let shown = (url.user ?? "") + " " + host
+        for (word, name) in [("blocket", "Blocket"), ("tradera", "Tradera"), ("facebook", "Marketplace"), ("marketplace", "Marketplace"), ("mresell", "mResell")] where shown.lowercased().contains(word) { return FalseSite(name, pretends: true) }
+        // Only another address than the chosen site has: 0.1 also saved unknown addresses as Blocket.
+        return site(id).map { FalseSite($0.name, pretends: false) }
+    }
+    /// The sites a new item starts with: those of the item changed last, without sites that are gone.
+    public var lastSites: [String] {
+        let known = Set(allSites.map(\.id))
+        let last = things.filter { !$0.isRemoved && !$0.isBlank }.max { ($0.meta.modifiedAt, $0.id) < ($1.meta.modifiedAt, $1.id) }
+        let kept = (last?.sites ?? []).filter(known.contains)
+        return kept.isEmpty ? Site.builtIn.map(\.id) : kept
+    }
+
     /// Two copies of the file become one: the newest change of each record wins.
     public static func merged(_ a: ReuseData, _ b: ReuseData) -> ReuseData {
         var out = a
         out.format = max(a.format, b.format)
+        out.least = a.least == nil && b.least == nil ? nil : max(a.least ?? a.format, b.least ?? b.format)
+        out.extra = a.extra.merging(b.extra) { JSONValue.merged($0, $1) }
         out.things = mergeRecords(a.things, b.things)
         out.finds = mergeRecords(a.finds, b.finds)
         out.sites = mergeRecords(a.sites, b.sites)

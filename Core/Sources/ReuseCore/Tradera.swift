@@ -54,6 +54,7 @@ public struct SellerRecord: Codable, Equatable, Sendable {
 public enum TraderaAPI {
     public static let base = URL(string: "https://api.tradera.com/v4/")!
     public static let register = URL(string: "https://api.tradera.com/register")!
+    public static let login = URL(string: "https://api.tradera.com/login")!
     public static let perPage = 50
 
     public struct Key: Equatable, Sendable {
@@ -70,16 +71,18 @@ public enum TraderaAPI {
         return r
     }
 
-    /// What is for sale now, inside the spending interval.
-    public static func search(words: String, from: Int?, to: Int?, page: Int = 1, key: Key) throws -> URLRequest {
+    /// What is for sale now, inside the spending interval. Tradera itself is asked for the cheapest fixed prices or the
+    /// auctions ending soonest: the 50 most fitting ads need not hold them.
+    public static func search(words: String, from: Int?, to: Int?, order: HitOrder = .risk, page: Int = 1, key: Key) throws -> URLRequest {
         struct Body: Encodable {
-            let searchWords: String, categoryId = 0, mode = "And", orderBy = "Relevance", itemStatus = "Active", itemType = "All", itemCondition = "All"
+            let searchWords: String, categoryId = 0, mode = "And", orderBy: String, itemStatus = "Active", itemType: String, itemCondition = "All"
             let itemsPerPage: Int, pageNumber: Int, priceMinimum: Int?, priceMaximum: Int?
         }
         var r = request(base.appendingPathComponent("search/advanced"), key)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try JSONEncoder().encode(Body(searchWords: words, itemsPerPage: perPage, pageNumber: page, priceMinimum: from, priceMaximum: to))
+        r.httpBody = try JSONEncoder().encode(Body(searchWords: words, orderBy: order == .price ? "PriceAscending" : order == .ending ? "EndDateAscending" : "Relevance",
+                                                 itemType: order == .price ? "BuyItNow" : order == .ending ? "Auction" : "All", itemsPerPage: perPage, pageNumber: page, priceMinimum: from, priceMaximum: to))
         return r
     }
 

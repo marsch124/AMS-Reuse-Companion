@@ -77,20 +77,22 @@ public struct Usual: Equatable, Sendable {
     public static let least = 5
     public var price: Int
     public var sales: Int
-    public init(price: Int, sales: Int) { self.price = price; self.sales = sales }
+    /// The middle half of the sales lies between these two.
+    public var low: Int, high: Int
+    public init(price: Int, sales: Int, low: Int? = nil, high: Int? = nil) { self.price = price; self.sales = sales; self.low = low ?? price; self.high = high ?? price }
 
     /// Sold for parts or broken: these would pull the usual price down.
     private static let broken = ["defekt", "trasig", "reservdel", "for delar", "sprucken", "icloud-last", "icloudlast", "endast lada", "tom kartong", "broken", "for parts"]
     public static func counts(_ s: SoldItem) -> Bool {
         guard s.price > 0, s.condition != "New" else { return false }
         let t = s.title.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-        return !broken.contains { t.contains($0) }
+        return !broken.contains { t.contains($0) } && Fault.found(title: s.title) == nil
     }
     public static func from(_ sold: [SoldItem]) -> Usual? {
         let prices = sold.filter(counts).map(\.price).sorted()
         guard prices.count >= least else { return nil }
         let m = prices.count / 2
-        return Usual(price: prices.count % 2 == 1 ? prices[m] : (prices[m - 1] + prices[m]) / 2, sales: prices.count)
+        return Usual(price: prices.count % 2 == 1 ? prices[m] : (prices[m - 1] + prices[m]) / 2, sales: prices.count, low: prices[prices.count / 4], high: prices[prices.count - 1 - prices.count / 4])
     }
 
     /// "10% under usual", "8% over usual", "the usual price".
@@ -101,6 +103,62 @@ public struct Usual: Equatable, Sendable {
     }
 }
 
+/// What an ad itself says is wrong with the thing. Only plain words count, and never beside "inte", "inga" or "utan".
+public enum Fault: String, Equatable, Sendable {
+    case broken, locked
+    public var reason: String { self == .broken ? "The ad says broken" : "The ad says locked" }
+
+    private static let no: Set<String> = ["utan", "ingen", "inget", "inga", "ej", "inte", "aldrig", "varken", "no", "not", "without", "never", "non"]
+    /// Shop talk about what might happen, or about repairs, when it stands before the word: not about this thing.
+    private static let ifs: Set<String> = ["om", "ifall", "vid", "byter", "byt", "byts", "bytt", "laga", "lagar", "reparera", "reparerar", "lämna", "köper", "ersätter", "ersätt", "if", "repair", "replace"]
+    private static let packing = ["kartong", "förpackning", "emballage", "ask", "box", "packaging"]
+    private static let doors = ["dörr", "skåp", "låda", "lucka", "door", "drawer"]
+    private static let makers: Set<String> = ["icloud", "apple", "google", "samsung", "telia", "telenor", "tele2", "operatör", "operatören", "operatörs", "sim", "carrier"]
+    public static func found(title: String, about: String = "") -> Fault? {
+        if let f = read(words(title), isTitle: true) { return f }
+        for sentence in about.replacingOccurrences(of: #"[.!?]\s+|[\n\r;]+"#, with: "\n", options: .regularExpression).split(separator: "\n") {
+            if let f = read(words(String(sentence)), isTitle: false) { return f }
+        }
+        return nil
+    }
+    private static func read(_ t: [String], isTitle: Bool) -> Fault? {
+        for (i, w) in t.enumerated() {
+            let before = t[max(0, i - 6)..<i], next = t[safe: i + 1] ?? ""
+            if !isTitle, before.indices.contains(where: { ifs.contains(t[$0]) && !(t[$0] == "om" && $0 > 0 && t[$0 - 1] == "aning") }) { continue }
+            if dead(t, i) { return .broken }
+            guard !denied(t, i), !packing.contains(where: next.hasPrefix) else { continue }
+            if isLocked(w), !doors.contains(where: next.hasPrefix), isTitle || !["låst", "låsta", "locked"].contains(w) || t[max(0, i - 3)..<min(t.count, i + 5)].contains(where: makers.contains) { return .locked }
+            if broken(w) { return .broken }
+            guard isTitle else { continue }
+            let parts = w.hasPrefix("reservdel") && i > 0 && ["till", "som", "för"].contains(t[i - 1])
+            if w.hasPrefix("skadad") || parts || (w == "för" && next == "delar") || (w == "for" && next == "parts") { return .broken }
+        }
+        return nil
+    }
+    /// "Låst", "telialåst", "icloudlåst"; not "upplåst", "operatörsolåst", "handblåst".
+    private static func isLocked(_ w: String) -> Bool {
+        if w == "locked" { return true }
+        let word = w.hasSuffix("låsta") ? String(w.dropLast()) : w
+        guard word.hasSuffix("låst") else { return false }
+        return !["blåst", "olåst", "upplåst", "avlåst", "inlåst", "fastlåst"].contains(where: word.hasSuffix)
+    }
+    private static func broken(_ w: String) -> Bool { ["defekt", "trasig", "sprucke", "sprucki", "spräckt"].contains(where: w.hasPrefix) || w == "broken" || w == "faulty" }
+    /// "Fungerar ej", "startar inte", "not working"; not "fungerar ej med iPad".
+    private static func dead(_ t: [String], _ i: Int) -> Bool {
+        guard !["med", "till", "ihop", "tillsammans", "for", "with"].contains(t[safe: i + 2] ?? "") else { return false }
+        return (["fungerar", "funkar", "startar"].contains(t[i]) && ["ej", "inte"].contains(t[safe: i + 1] ?? "")) || (t[i] == "not" && t[safe: i + 1] == "working")
+    }
+    private static func denied(_ t: [String], _ i: Int) -> Bool { t[max(0, i - 4)..<i].contains(where: no.contains) }
+    private static func words(_ s: String) -> [String] { s.precomposedStringWithCanonicalMapping.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
+}
+private extension Array { subscript(safe i: Int) -> Element? { indices.contains(i) ? self[i] : nil } }
+
+/// An address that is not the site's. `pretends`: it carries the site's name ("blocket-betalning.com").
+public struct FalseSite: Equatable, Sendable {
+    public var name: String, pretends: Bool
+    public init(_ name: String, pretends: Bool) { self.name = name; self.pretends = pretends }
+}
+
 /// How risky an ad looks, with the reasons in plain words.
 public struct Risk: Equatable, Sendable {
     public enum Level: Int, Comparable, CaseIterable, Sendable {
@@ -109,14 +167,21 @@ public struct Risk: Equatable, Sendable {
         public var title: String { self == .low ? "Low risk" : self == .some ? "Some risk" : "High risk" }
     }
     public var level: Level
-    /// The one that weighs most first.
-    public var reasons: [String]
+    /// What raises it, the heaviest first; what is not known; what speaks for the ad.
+    public var raised: [String], unknown: [String], lowered: [String]
+    /// What to do now, one sentence each.
+    public var advice: [String]
+    /// All reasons, the one that weighs most first.
+    public var reasons: [String] { raised + unknown + lowered }
 
     /// What is known about one ad. Leave out what is not known: it is never guessed.
     public struct Facts: Equatable, Sendable {
         /// A fixed price; nil for an auction that is still running (its bid says nothing yet).
         public var price: Int?
         public var usual: Int?
+        /// What the thing costs new: a rough check when no usual price is known.
+        public var newPrice: Int?
+        public var isAuction = false
         public var seller: SellerKind
         /// 1 to 5; nil = none.
         public var rating: Double?
@@ -127,46 +192,81 @@ public struct Risk: Equatable, Sendable {
         public var recordKnown = true
         public var wantsPaymentFirst = false
         public var canMeet = false
-        public init(price: Int? = nil, usual: Int? = nil, seller: SellerKind = .unknown, rating: Double? = nil, good: Int? = nil, bad: Int? = nil, recordKnown: Bool = true, wantsPaymentFirst: Bool = false, canMeet: Bool = false) {
-            self.price = price; self.usual = usual; self.seller = seller; self.rating = rating; self.good = good; self.bad = bad; self.recordKnown = recordKnown
-            self.wantsPaymentFirst = wantsPaymentFirst; self.canMeet = canMeet
+        public var fault: Fault?
+        /// The address is not the site's.
+        public var falseSite: FalseSite?
+        public init(price: Int? = nil, usual: Int? = nil, newPrice: Int? = nil, isAuction: Bool = false, seller: SellerKind = .unknown, rating: Double? = nil, good: Int? = nil, bad: Int? = nil, recordKnown: Bool = true,
+                    wantsPaymentFirst: Bool = false, canMeet: Bool = false, fault: Fault? = nil, falseSite: FalseSite? = nil) {
+            self.price = price; self.usual = usual; self.newPrice = newPrice; self.isAuction = isAuction; self.seller = seller; self.rating = rating; self.good = good; self.bad = bad; self.recordKnown = recordKnown
+            self.wantsPaymentFirst = wantsPaymentFirst; self.canMeet = canMeet; self.fault = fault; self.falseSite = falseSite
         }
     }
+
+    /// Up to this much a loss is small: such an ad is at most "some risk".
+    public static let smallSum = 500
 
     /// "4,9 of 5".
     public static func rating(_ r: Double) -> String { r.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "sv_SE"))) + " of 5" }
 
     public static func of(_ f: Facts) -> Risk {
-        var found: [(weight: Int, text: String)] = []
-        if let p = f.price, let u = f.usual, u > 0 {
+        var up: [(weight: Int, text: String)] = [], open: [(weight: Int, text: String)] = [], good: [String] = [], todo: [String] = []
+        // The address
+        if let s = f.falseSite?.name { up.append((f.falseSite!.pretends ? 4 : 1, "This address is not \(s)’s")); todo.append("Do not type anything on that page. Search for the ad on \(s) itself.") }
+        // The price. Never green without one that was compared.
+        if let fault = f.fault { up.append((1, fault.reason)); todo.append(fault == .broken ? "Ask what is broken and what a repair costs." : "Do not buy it before the seller has unlocked it in front of you.") }
+        else if f.isAuction, f.price == nil { open.append((0, "The final price is not known yet")); todo.append("Decide your highest price before you bid.") }
+        else if f.price == nil { open.append((0, "No price is given")) }
+        else if let p = f.price, let u = f.usual, u > 0 {
             let share = Double(p) / Double(u)
-            if share < 0.55 { found.append((3, "Far under the usual price")) }
-            else if share < 0.75 { found.append((1, "Well under the usual price")) }
+            if share < 0.55 { up.append((3, "Far under the usual price")) }
+            else if share < 0.75 { up.append((1, "Well under the usual price")) }
+            else if share < 0.9 { good.append("A little under the usual price") }
+            else if share <= 1.1 { good.append("Near the usual price") }
+            if share < 0.75 { todo.append("Ask why it is so cheap, and for a new photo with today’s date on a note.") }
+        } else if let p = f.price {
+            if let n = f.newPrice, n > 0, Double(p) / Double(n) < 0.3 { up.append((2, "Far under the price when new")); todo.append("Ask why it is so cheap, and for a new photo with today’s date on a note.") }
+            open.append((0, "Price not compared"))
         }
-        if f.wantsPaymentFirst, f.seller != .shop { found.append((3, "Wants payment first")) }
-        let good = f.good ?? 0, bad = f.bad ?? 0, total = good + bad
-        if bad >= 2, total > 0, Double(bad) / Double(total) > 0.05 { found.append((2, "\(bad) bad ratings this year")) }
-        var trusted: String?
+        // The payment
+        if f.wantsPaymentFirst, f.seller != .shop { up.append((3, "Wants payment first")); todo.append("Do not pay first. See it before you pay, or pay through the site’s own protection.") }
+        // The seller
+        let plus = f.good ?? 0, minus = f.bad ?? 0, total = plus + minus
+        let record = minus > 0 ? "\(plus) good, \(minus) bad ratings this year" : "\(plus) good ratings this year"
         switch f.seller {
-        case .shop: trusted = "A shop, not a private seller"
-        case .new: found.append((2, "The seller is new on the site"))
-        case .rated: trusted = "Good ratings"
+        case .shop:
+            if minus > 0, plus == 0 { up.append((3, "Only bad ratings this year")) }
+            else if minus >= 2, Double(minus) / Double(total) > 0.05 { up.append((2, record)) }
+            else { good.append("A shop, not a private seller") }
+        case .new: up.append((2, "The seller is new on the site"))
+        case .rated: good.append("Good ratings")
         case .unknown:
             let rating = f.rating ?? 0
-            if f.recordKnown, total >= 10 { trusted = "\(good) good ratings this year" }
-            else if rating > 0, rating < 4 { found.append((2, "Low seller rating")) }
+            if minus > 0, plus == 0 { up.append((3, "Only bad ratings this year")) }
+            else if minus >= 2, Double(minus) / Double(total) > 0.05 { up.append((2, record)) }
+            else if f.recordKnown, total >= 10 { good.append(record) }
+            else if rating > 0, rating < 4 { up.append((2, "Low seller rating")) }
             // An average without a number of ratings is no proof: three friends can give it.
-            else if !f.recordKnown { found.append((1, "The seller's ratings could not be read")) }
-            else if total > 0 || (f.rating ?? 0) > 0 { found.append((1, "Few ratings so far")) }
-            else { found.append((1, "No seller rating")) }
+            else if !f.recordKnown { open.append((1, "The seller’s ratings could not be read")) }
+            else if total > 0 || rating > 0 { open.append((1, "Few ratings so far")) }
+            else { open.append((1, "No seller rating")) }
         }
-        var sum = found.reduce(0) { $0 + $1.weight }
-        // Seeing the thing before paying takes one step off, but never hides a price that is far too good.
-        if f.canMeet, sum > 0, sum < 3 { sum -= 1 }
-        var reasons = found.sorted { $0.weight > $1.weight }.map(\.text)
-        if let trusted { reasons.append(trusted) }
-        if f.canMeet { reasons.append("You can meet and test it") }
-        return Risk(level: sum >= 3 ? .high : sum >= 1 ? .some : .low, reasons: reasons)
+        let sellerUnsure = f.seller == .new || (f.seller == .unknown && good.isEmpty) || up.contains { $0.text == record || $0.text.hasSuffix("ratings this year") }
+        if sellerUnsure, todo.count < 3 { todo.append("Look at the seller’s page: how long they have been there and what others wrote.") }
+        // Together. Seeing the thing before paying takes one step off.
+        var sum = (up + open).reduce(0) { $0 + $1.weight }
+        if f.canMeet { good.append("You can meet and test it"); if sum > 0, sum < 3 { sum -= 1 } }
+        var level: Level = sum >= 3 ? .high : sum >= 1 ? .some : .low
+        // A price nobody compared, or a thing with a fault, is never green.
+        if level == .low, f.fault != nil || f.price == nil || (f.usual ?? 0) <= 0 { level = .some }
+        // A small sum, or paying only when it stands before him: never red. A false address stays red.
+        let worth = f.usual ?? f.newPrice, small = (f.price ?? .max) <= smallSum && (worth ?? .max) <= smallSum
+        if level == .high, f.falseSite?.pretends != true {
+            if small { level = .some; good.append("A small sum") }
+            else if f.canMeet, !f.wantsPaymentFirst { level = .some }
+        }
+        if f.canMeet, !f.wantsPaymentFirst { todo.append("Test it when you meet, and pay only then.") }
+        if todo.isEmpty { todo.append("Read the whole ad once more before you pay.") }
+        return Risk(level: level, raised: up.sorted { $0.weight > $1.weight }.map(\.text), unknown: open.sorted { $0.weight > $1.weight }.map(\.text), lowered: good, advice: todo)
     }
 }
 
@@ -189,17 +289,43 @@ public enum AdText {
             .map { String($0.prefix(120)) }
         return out
     }
+    /// Words before a sum that is not what he pays, and words before one that is. The last of them before the sum decides.
+    private static let other = #"\b(nypris(et)?( är)?( nu)?|ny pris|pris(et)? (som )?nytt|rek\.? ?pris|betalade|(ny|nya|nytt) kostar|ordinarie( pris)?|ord\.? ?pris|kostade|köpt(es|e)?|inköpt|inköpspris(et)?|butikspris(et)?|tidigare pris|förr|värd|värde|new price|price (when )?new|bought for|frakt\w*|porto|shipping)\b"#
+    private static let asked = #"\b(sälj\w*|pris|priset|(?<!är )nu|now|price|asking|utgångspris)\b"#
+    private static func last(_ pattern: String, in t: String) -> String.Index? {
+        var end: String.Index?, from = t.startIndex
+        while let r = t.range(of: pattern, options: .regularExpression, range: from..<t.endIndex) { end = r.upperBound; from = r.upperBound }
+        return end
+    }
+    /// The sum after these words is the price when new, the freight and the like.
+    private static func isOther(_ before: String) -> Bool {
+        let t = before.replacingOccurrences(of: "ca.", with: "ca").replacingOccurrences(of: #"fri frakt(?! (över|vid|från|om))|fraktfri\w*|(inkl\.?|inklusive) frakt|frakt ingår"#, with: "", options: .regularExpression)
+        guard let end = last(other, in: t) else { return false }
+        if let a = last(asked, in: t), a > end { return false }
+        // "Köpt 2023. 6 000 kr": the sentence is over.
+        return !t[end...].contains { ".,;!?".contains($0) }
+    }
     /// "7 900 kr", "7.900:-", "SEK 7900". Only a number that says it is money.
     static func price(in text: String) -> Int? {
-        let number = #"(\d{1,3}(?:[ .\u00A0\u202F]\d{3})+|\d{1,9})"#
+        let number = #"(\d{1,3}(?:[ .,\u00A0\u202F]\d{3})+(?!\d)|\d{1,9})"#
         for pattern in [#"(?<![\w.,])"# + number + #"(?:[.,]\d{1,2})?\s?(?:kr\b|:-|sek\b)"#, #"(?:sek|kr)\s?"# + number] {
             guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
-            let all = re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m -> (value: Int, freight: Bool)? in
-                guard let r = Range(m.range(at: 1), in: text), let v = Int(text[r].filter(\.isNumber)), v > 0 else { return nil }
-                return (v, text[..<r.lowerBound].suffix(8).lowercased().contains("frakt"))
+            var from = text.startIndex
+            for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let whole = Range(m.range, in: text), let r = Range(m.range(at: 1), in: text) else { continue }
+                // Only the words since the last price and on the same line belong to this one.
+                let before = text[from..<r.lowerBound].split(maxSplits: .max, omittingEmptySubsequences: false, whereSeparator: \.isNewline).last.map { String($0.suffix(45)).lowercased() } ?? ""
+                let after = text[whole.upperBound...].prefix(12).lowercased()
+                from = whole.upperBound
+                var sum = String(text[r])
+                // "iPhone 14 500 kr" is an iPhone 14.
+                if before.range(of: #"\b(iphone|pixel) $"#, options: .regularExpression) != nil, let g = sum.range(of: #"^1[0-9] (?=\d{3}$)"#, options: .regularExpression) { sum.removeSubrange(g) }
+                guard let v = Int(sum.filter(\.isNumber)), v > 0 else { continue }
+                // "Frakt 69 kr", "Nypris 12 000 kr, säljes för 6 000 kr": neither is what he pays for it.
+                if isOther(before) { continue }
+                if after.trimmingCharacters(in: .whitespaces).hasPrefix("nypris") || after.hasPrefix(" i nypris") || after.hasPrefix(" i frakt") { continue }
+                return v
             }
-            // "Frakt 69 kr. Pris 4 000 kr": the freight is not the price.
-            if let v = (all.first { !$0.freight } ?? all.first)?.value { return v }
         }
         return nil
     }

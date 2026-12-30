@@ -7,7 +7,7 @@ import AppKit
 #endif
 
 // The look: Apple's own controls, text styles and materials; colour lives in the content. Every part, field and site
-// has its own colour with a large SF Symbol. Red is kept for high risk and alarms. No teal.
+// has its own colour with a large SF Symbol. Green, amber and red belong to the risk (red also to alarms), purple to Tradera. No teal.
 
 extension Color {
     init(hex: String) {
@@ -18,8 +18,8 @@ extension Color {
 }
 
 enum Theme {
-    static let services = Color(hex: Paint.sky), item = Color(hex: Paint.indigo), results = Color(hex: Paint.blue)
-    static let paragon = Color(hex: Paint.olive), new = Color(hex: Paint.grape), warn = Color.red
+    static let services = Color(hex: Paint.sky), item = Color(hex: Paint.navy), results = Color(hex: Paint.blue)
+    static let paragon = Color(hex: Paint.khaki), new = Color(hex: Paint.slate), warn = Color.red
     static let corner: CGFloat = 14
 
     static func site(_ id: String) -> Color { Color(hex: Paint.site(id)) }
@@ -27,9 +27,16 @@ enum Theme {
     static func riskSymbol(_ l: Risk.Level) -> String { l == .low ? "checkmark.shield.fill" : l == .some ? "exclamationmark.shield.fill" : "xmark.shield.fill" }
     /// Words in a colour: brighter at night; by day darkened until they stand out 4.5 to 1 on their own wash.
     static func ink(_ c: Color, _ scheme: ColorScheme) -> Color {
-        if scheme == .dark { return c.mix(with: .white, by: 0.42) }
         let r = c.resolve(in: EnvironmentValues())
-        let rgb = [Double(r.red), Double(r.green), Double(r.blue)], page = [0.949, 0.949, 0.969]
+        let rgb = [Double(r.red), Double(r.green), Double(r.blue)]
+        if scheme == .dark {
+            // On its own wash over a dark card, 6 to 1.
+            let back = light(rgb.map { $0 * 0.28 + 0.11 * 0.72 })
+            var t = 0.42
+            while t < 0.9, (light(rgb.map { $0 + (1 - $0) * t }) + 0.05) / (back + 0.05) < 6 { t += 0.04 }
+            return Color(red: rgb[0] + (1 - rgb[0]) * t, green: rgb[1] + (1 - rgb[1]) * t, blue: rgb[2] + (1 - rgb[2]) * t)
+        }
+        let page = [0.949, 0.949, 0.969]
         let back = light(zip(rgb, page).map { $0 * 0.12 + $1 * 0.88 })
         var k = 0.90
         while k > 0.3, (back + 0.05) / (light(rgb.map { $0 * k }) + 0.05) < 4.6 { k -= 0.03 }
@@ -89,13 +96,23 @@ struct MainButton: ButtonStyle {
 }
 extension View {
     /// The Mac's accent colour is the person's own choice (yellow, say, which white words cannot stand on): the app's blue is named.
-    @ViewBuilder func mainButton(_ colour: Color? = nil) -> some View {
+    /// Never grey: until it is `ready` it is only paler and does not answer.
+    @ViewBuilder func mainButton(_ colour: Color? = nil, ready: Bool = true) -> some View {
+        let full = colour ?? Theme.results
         #if os(macOS)
-        buttonStyle(MainButton(colour: colour ?? Theme.results))
+        buttonStyle(MainButton(colour: full.opacity(ready ? 1 : 0.5))).allowsHitTesting(ready).accessibilityHint(ready ? "" : "Not ready yet")
         #else
-        buttonStyle(.borderedProminent).tint(colour ?? .accentColor)
+        buttonStyle(.borderedProminent).tint(full.opacity(ready ? 1 : 0.5)).foregroundStyle(.white).allowsHitTesting(ready).accessibilityHint(ready ? "" : "Not ready yet")
         #endif
     }
+}
+
+/// "Remove …": quiet, because red belongs to the risk. It always asks first.
+struct RemoveButton: View {
+    var text: String
+    var action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { Button(action: action) { Label(text, systemImage: "trash") }.buttonStyle(.borderless).labelStyle(.titleAndIcon).foregroundStyle(Theme.ink(Theme.new, scheme)).tint(Theme.ink(Theme.new, scheme)) }
 }
 
 /// A side button: its colour as a light wash, its words deep by day and bright at night.
@@ -148,6 +165,38 @@ struct Field<Content: View>: View {
     }
 }
 
+/// How risky, as a small coloured sign with its word.
+struct RiskSign: View {
+    var level: Risk.Level
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let colour = Theme.risk(level)
+        HStack(spacing: 4) { Image(systemName: Theme.riskSymbol(level)).font(.body); Text(level.title).font(.subheadline.weight(.semibold)) }
+            .foregroundStyle(Theme.ink(colour, scheme)).padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Theme.wash(colour, scheme), in: Capsule()).fixedSize()
+    }
+}
+
+/// Where a price lies among the sales: the middle half as a band, this ad as a dot.
+struct PriceRange: View {
+    var usual: Usual
+    var price: Int?
+    var body: some View {
+        let lowest = Double(min(usual.low, price ?? usual.low)) * 0.92, highest = Double(max(usual.high, price ?? usual.high)) * 1.08
+        VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { g in
+                let at = { (v: Int) -> CGFloat in g.size.width * CGFloat((Double(v) - lowest) / max(1, highest - lowest)) }
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary).frame(height: 8)
+                    Capsule().fill(Theme.results.opacity(0.55)).frame(width: max(8, at(usual.high) - at(usual.low)), height: 8).offset(x: at(usual.low))
+                    if let price { Circle().fill(Color.primary).stroke(Theme.card, lineWidth: 2).frame(width: 18, height: 18).offset(x: min(max(0, at(price) - 9), g.size.width - 18)) }
+                }.frame(maxHeight: .infinity)
+            }.frame(height: 20).accessibilityHidden(true)
+            Text("Most sold between \(Money.text(usual.low)) and \(Money.text(usual.high))").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 /// Two things on one line; under each other when the text is so large that they would be cut.
 struct Spread<A: View, B: View>: View {
     @ViewBuilder var first: A
@@ -190,6 +239,8 @@ extension Notice where Actions == EmptyView {
 
 extension View {
     func tightRow() -> some View { listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10)) }
+    /// A page that opens on top starts right under its title.
+    func tightPage() -> some View { contentMargins(.top, 8, for: .scrollContent) }
     func screenID(_ id: String) -> some View { accessibilityElement(children: .contain).accessibilityIdentifier(id) }
     func inlineTitle() -> some View {
         #if os(iOS)

@@ -14,7 +14,8 @@ struct ItemScreen: View {
     @EnvironmentObject private var market: Market
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.openURL) private var openURL
-    @FocusState private var wordsFocused: Bool
+    enum Spot: Int, CaseIterable { case describe, model, from, to, year, wishes, new }
+    @FocusState private var spot: Spot?
     @State private var filling = false
     @State private var fillNote: String?
 
@@ -33,29 +34,29 @@ struct ItemScreen: View {
                 Group {
                 Field(name: "Describe it", symbol: "text.quote", colour: Theme.item) {
                     TextField("Describe it", text: text(\.describe), prompt: Text("What are you looking for?"), axis: .vertical)
-                        .lineLimit(1...6).focused($wordsFocused).accessibilityIdentifier("item-describe")
+                        .lineLimit(1...6).focused($spot, equals: .describe).accessibilityIdentifier("item-describe")
                     if canFill {
                         Button { fill() } label: { Label(filling ? "Reading…" : "Fill in the rest", systemImage: "text.badge.checkmark") }
                             .buttonStyle(SoftButton(colour: Theme.item)).disabled(filling).padding(.top, 2).accessibilityIdentifier("item-fill")
                     }
                     if let fillNote { Text(fillNote).font(.footnote).foregroundStyle(.secondary) }
                 }
-                Field(name: "Model", symbol: "barcode", colour: Color(hex: Paint.slate)) {
-                    TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).submitLabel(.search).onSubmit { desk.search(store, market) }.accessibilityIdentifier("item-model")
+                Field(name: "Model", symbol: "barcode", colour: Theme.services) {
+                    TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).submitLabel(.search).onSubmit { desk.search(store, market) }.focused($spot, equals: .model).accessibilityIdentifier("item-model")
                 }
                 Field(name: "Price from – to", symbol: "banknote.fill", colour: Theme.results) {
                     HStack(spacing: 8) {
-                        NumberField(name: "Price from", prompt: "Any", value: number(\.priceFrom)).accessibilityIdentifier("item-from")
+                        NumberField(name: "Price from", prompt: "Any", value: number(\.priceFrom)).focused($spot, equals: .from).accessibilityIdentifier("item-from")
                         Text("–").foregroundStyle(.secondary)
-                        NumberField(name: "Price to", prompt: "Any", value: number(\.priceTo)).accessibilityIdentifier("item-to")
+                        NumberField(name: "Price to", prompt: "Any", value: number(\.priceTo)).focused($spot, equals: .to).accessibilityIdentifier("item-to")
                         Text("kr").foregroundStyle(.secondary)
                     }
                 }
-                Field(name: "Year, this or newer", symbol: "calendar", colour: Color(hex: Paint.orange)) {
-                    NumberField(name: "Year, this or newer", prompt: "Any", value: number(\.yearFrom), isYear: true).accessibilityIdentifier("item-year")
+                Field(name: "Year, this or newer", symbol: "calendar", colour: Color(hex: Paint.rose)) {
+                    NumberField(name: "Year, this or newer", prompt: "Any", value: number(\.yearFrom), isYear: true).focused($spot, equals: .year).accessibilityIdentifier("item-year")
                 }
                 Field(name: "Wishes", symbol: "star.fill", colour: Color(hex: Paint.pink)) {
-                    TextField("Wishes", text: text(\.other), prompt: Text("For example 16 GB, Swedish keyboard"), axis: .vertical).lineLimit(1...4).accessibilityIdentifier("item-other")
+                    TextField("Wishes", text: text(\.other), prompt: Text("For example 16 GB, Swedish keyboard"), axis: .vertical).lineLimit(1...4).focused($spot, equals: .wishes).accessibilityIdentifier("item-other")
                 }
                 Field(name: "Price when new", symbol: "shippingbox.fill", colour: Theme.new) {
                     ViewThatFits(in: .horizontal) {
@@ -94,7 +95,7 @@ struct ItemScreen: View {
         .scrollContentBackground(.hidden).background(Theme.page)
         .contentMargins(.top, 8, for: .scrollContent)
         #if os(iOS)
-        .navigationTitle(besideResults ? "Item" : thing.title)
+        .navigationTitle(besideResults ? "Looking for" : thing.title)
         #else
         .navigationTitle(thing.title)
         // The Mac puts the cursor into the first field and selects it all: one key would wipe the description.
@@ -114,22 +115,32 @@ struct ItemScreen: View {
             #else
             ToolbarItem { ItemsMenu() }
             #endif
-            ToolbarItem { Button { desk.newThing() } label: { Label("New item", systemImage: "plus") }.accessibilityIdentifier("item-add") }
+            ToolbarItem { Button { desk.newThing(store) } label: { HStack(spacing: 4) { Image(systemName: "plus"); Text("New") }.accessibilityElement(children: .combine) }.accessibilityIdentifier("item-add") }
+            #if os(iOS)
+            // The number keys have no key of their own for going on.
+            ToolbarItemGroup(placement: .keyboard) {
+                Button("Back") { move(-1) }.disabled(spot == Spot.allCases.first).accessibilityIdentifier("keys-back")
+                Button("Next") { move(1) }.disabled(spot == Spot.allCases.last).accessibilityIdentifier("keys-next")
+                Spacer()
+                Button { spot = nil; desk.search(store, market) } label: { HStack(spacing: 5) { Image(systemName: "magnifyingglass"); Text("Search") }.fontWeight(.semibold) }.accessibilityIdentifier("keys-search")
+            }
+            #endif
         }
-        .onChange(of: desk.askWords) { wordsFocused = true }
+        .onChange(of: desk.askWords) { spot = .describe }
         .onChange(of: thing.id) { fillNote = nil }
         .screenID("item-screen")
     }
 
+    private func move(_ step: Int) { if let s = spot { spot = Spot(rawValue: s.rawValue + step) } }
     private var searchButton: some View {
-        Button { wordsFocused = false; desk.search(store, market) } label: {
+        Button { spot = nil; desk.search(store, market) } label: {
             HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Search") }.foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 5)
         }
         .mainButton().buttonBorderShape(.capsule).controlSize(.large).accessibilityIdentifier("item-search")
     }
     private var newPrice: some View {
         HStack(spacing: 8) {
-            NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).accessibilityIdentifier("item-new")
+            NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).focused($spot, equals: .new).accessibilityIdentifier("item-new")
             if thing.newPrice != nil { Text("kr").foregroundStyle(.secondary) }
         }
     }
@@ -243,11 +254,14 @@ struct ServiceRows: View {
                         IconBadge(symbol: Paint.symbol(site: site.id), colour: Theme.site(site.id), size: 32)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(site.name)
-                            Text(site.isInApp ? (market.hasKey ? "Results in the app" : "Needs your key") : "Opens the site").font(.caption).foregroundStyle(.secondary)
+                            if !(site.isInApp && !market.hasKey) { Text(site.isInApp ? "Results in the app" : "Opens the site").font(.caption).foregroundStyle(.secondary) }
                         }
                     }
                 }
                 .tint(Theme.site(site.id)).accessibilityIdentifier("site-\(site.id)")
+                if site.isInApp, !market.hasKey {
+                    Button { desk.sheet = .key } label: { Label("Connect", systemImage: "key.fill") }.buttonStyle(SoftButton(colour: Theme.site(site.id))).fixedSize().accessibilityLabel("Connect Tradera").accessibilityIdentifier("site-connect")
+                }
                 if !site.isBuiltIn {
                     Button { desk.sheet = .site(site.id) } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(SoftButton(colour: Theme.site(site.id))).fixedSize().accessibilityLabel("Edit \(site.name)")
                 }
@@ -268,10 +282,27 @@ struct StorageNotices: View {
         ForEach(lines, id: \.self) { Label($0, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.warn).font(.subheadline) }
         if let line = store.storageNotice {
             Section {
-                Label(line, systemImage: "icloud.fill").font(.subheadline).foregroundStyle(store.fileState == .damaged ? Theme.warn : .primary).accessibilityIdentifier("notice-storage")
+                Label { Text(line) } icon: { Image(systemName: store.isCloudOff ? "icloud.slash.fill" : "icloud.fill").foregroundStyle(store.fileState == .damaged ? Theme.warn : Theme.services) }.font(.subheadline).foregroundStyle(store.fileState == .damaged ? Theme.warn : .primary).accessibilityIdentifier("notice-storage")
+                if store.isCloudOff { CloudSettingsButton() }
                 if store.fileState == .looking { Button("Start without waiting") { store.startWithoutWaiting() } }
                 if store.fileState == .damaged { Button("Go on with what this \(Device.word) has") { store.keepThisDevice() } }
             }
+        }
+    }
+}
+
+/// Leads to the place where iCloud Drive is switched on.
+struct CloudSettingsButton: View {
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            #if os(iOS)
+            Text("In the Settings app: tap your name, iCloud, then switch on iCloud Drive.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button { if let u = URL(string: UIApplication.openSettingsURLString) { openURL(u) } } label: { Label("Open the Settings app", systemImage: "gearshape.fill") }.buttonStyle(SoftButton(colour: Theme.services)).accessibilityIdentifier("cloud-settings")
+            #else
+            Text("In System Settings: click your name, iCloud, Drive, then switch it on.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button { if let u = URL(string: "x-apple.systempreferences:com.apple.systempreferences.AppleIDSettings") { openURL(u) } } label: { Label("Open System Settings", systemImage: "gearshape.fill") }.buttonStyle(SoftButton(colour: Theme.services)).accessibilityIdentifier("cloud-settings")
+            #endif
         }
     }
 }
