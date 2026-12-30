@@ -4,12 +4,6 @@ import Foundation
 // reasons. An estimate for a person to judge by, never a verdict.
 
 public enum Search {
-    /// The words sent to a site: the model when there is one, else the first words of the description.
-    public static func words(_ t: Thing) -> String {
-        let source = t.model.trimmed.isEmpty ? t.describe : t.model
-        let parts = source.split { $0.isWhitespace || ",;:()\"“”".contains($0) }.map(String.init)
-        return parts.prefix(t.model.trimmed.isEmpty ? 4 : 8).joined(separator: " ")
-    }
     /// His wishes, one by one.
     public static func wishes(_ t: Thing) -> [String] {
         t.other.split { $0 == "," || $0 == ";" || $0.isNewline }.map { String($0).trimmed }.filter { !$0.isEmpty }
@@ -89,7 +83,10 @@ public struct Usual: Equatable, Sendable {
         return !broken.contains { t.contains($0) } && Fault.found(title: s.title) == nil
     }
     public static func from(_ sold: [SoldItem]) -> Usual? {
-        let prices = sold.filter(counts).map(\.price).sorted()
+        middle(sold.filter(counts).map(\.price))
+    }
+    static func middle(_ all: [Int]) -> Usual? {
+        let prices = all.sorted()
         guard prices.count >= least else { return nil }
         let m = prices.count / 2
         return Usual(price: prices.count % 2 == 1 ? prices[m] : (prices[m - 1] + prices[m]) / 2, sales: prices.count, low: prices[prices.count / 4], high: prices[prices.count - 1 - prices.count / 4])
@@ -190,15 +187,21 @@ public struct Risk: Equatable, Sendable {
         public var bad: Int?
         /// False when Tradera's record of the seller could not be read.
         public var recordKnown = true
-        public var wantsPaymentFirst = false
-        public var canMeet = false
+        /// How he would pay; nil = not asked here (Tradera's own ads).
+        public var pay: Payment?
+        /// He can see it first; nil = not known.
+        public var canMeet: Bool?
+        /// What a shop shows; nil = a shop that needs no check (Tradera's have ratings, mResell is known by its address).
+        public var shop: ShopCheck?
+        /// Words in the ad that often go with fraud.
+        public var alarms: [Alarm] = []
         public var fault: Fault?
         /// The address is not the site's.
         public var falseSite: FalseSite?
         public init(price: Int? = nil, usual: Int? = nil, newPrice: Int? = nil, isAuction: Bool = false, seller: SellerKind = .unknown, rating: Double? = nil, good: Int? = nil, bad: Int? = nil, recordKnown: Bool = true,
-                    wantsPaymentFirst: Bool = false, canMeet: Bool = false, fault: Fault? = nil, falseSite: FalseSite? = nil) {
+                    pay: Payment? = nil, canMeet: Bool? = nil, shop: ShopCheck? = nil, alarms: [Alarm] = [], fault: Fault? = nil, falseSite: FalseSite? = nil) {
             self.price = price; self.usual = usual; self.newPrice = newPrice; self.isAuction = isAuction; self.seller = seller; self.rating = rating; self.good = good; self.bad = bad; self.recordKnown = recordKnown
-            self.wantsPaymentFirst = wantsPaymentFirst; self.canMeet = canMeet; self.fault = fault; self.falseSite = falseSite
+            self.pay = pay; self.canMeet = canMeet; self.shop = shop; self.alarms = alarms; self.fault = fault; self.falseSite = falseSite
         }
     }
 
@@ -227,8 +230,18 @@ public struct Risk: Equatable, Sendable {
             if let n = f.newPrice, n > 0, Double(p) / Double(n) < 0.3 { up.append((2, "Far under the price when new")); todo.append("Ask why it is so cheap, and for a new photo with today’s date on a note.") }
             open.append((0, "Price not compared"))
         }
+        // What the ad says. "Swish first" is counted once, by his own answer or by the ad's words.
+        let first = f.pay == .first && f.seller != .shop
+        for a in f.alarms where !(first && a.kind == .payFirst) { up.append((a.weight, a.reason)) }
+        if let a = f.alarms.first { todo.append(a.kind == .payFirst ? "Do not pay first, also when the seller asks nicely." : a.kind == .oddMoney ? "Never pay that way, and never use BankID for a seller." : "Write and pay only on the site itself.") }
         // The payment
-        if f.wantsPaymentFirst, f.seller != .shop { up.append((3, "Wants payment first")); todo.append("Do not pay first. See it before you pay, or pay through the site’s own protection.") }
+        switch f.seller == .shop ? nil : f.pay {
+        case .first: up.append((3, "Wants Swish first")); todo.append("Do not pay first. See it before you pay, or pay through the site’s own protection.")
+        case .open, .unsaid: open.append((0, "How you pay is not said yet")); todo.append("Ask how you pay.")
+        case .protected: good.append("Paid through the site’s protection")
+        case .meet: good.append("You pay when you meet")
+        case nil: break
+        }
         // The seller
         let plus = f.good ?? 0, minus = f.bad ?? 0, total = plus + minus
         let record = minus > 0 ? "\(plus) good, \(minus) bad ratings this year" : "\(plus) good ratings this year"
@@ -236,9 +249,17 @@ public struct Risk: Equatable, Sendable {
         case .shop:
             if minus > 0, plus == 0 { up.append((3, "Only bad ratings this year")) }
             else if minus >= 2, Double(minus) / Double(total) > 0.05 { up.append((2, record)) }
+            else if let shop = f.shop {
+                if shop.card == false { up.append((3, "The shop takes no card or invoice")) }
+                if shop.number == false { up.append((2, "The shop shows no company number")) }
+                if shop.address == false { up.append((1, "The shop shows no address")) }
+                if [shop.number, shop.address, shop.card].contains(nil) { open.append((1, "Shop not checked")); todo.append("Look for its company number and address, and pay by card or invoice only.") }
+                else if shop == ShopCheck(number: true, address: true, card: true) { good.append("The shop shows who it is, and takes card or invoice") }
+            }
             else { good.append("A shop, not a private seller") }
         case .new: up.append((2, "The seller is new on the site"))
         case .rated: good.append("Good ratings")
+        case .unrated: open.append((1, "No seller rating"))
         case .unknown:
             let rating = f.rating ?? 0
             if minus > 0, plus == 0 { up.append((3, "Only bad ratings this year")) }
@@ -248,23 +269,26 @@ public struct Risk: Equatable, Sendable {
             // An average without a number of ratings is no proof: three friends can give it.
             else if !f.recordKnown { open.append((1, "The seller’s ratings could not be read")) }
             else if total > 0 || rating > 0 { open.append((1, "Few ratings so far")) }
-            else { open.append((1, "No seller rating")) }
+            else { open.append((1, f.pay == nil ? "No seller rating" : "You have not said who sells it")) }
         }
-        let sellerUnsure = f.seller == .new || (f.seller == .unknown && good.isEmpty) || up.contains { $0.text == record || $0.text.hasSuffix("ratings this year") }
+        let sellerUnsure = f.seller == .new || f.seller == .unrated || (f.seller == .unknown && good.isEmpty) || up.contains { $0.text == record || $0.text.hasSuffix("ratings this year") }
         if sellerUnsure, todo.count < 3 { todo.append("Look at the seller’s page: how long they have been there and what others wrote.") }
         // Together. Seeing the thing before paying takes one step off.
         var sum = (up + open).reduce(0) { $0 + $1.weight }
-        if f.canMeet { good.append("You can meet and test it"); if sum > 0, sum < 3 { sum -= 1 } }
+        if f.canMeet == true { good.append("You can meet and test it") } else if f.canMeet == false, f.seller != .shop { open.append((0, "You cannot see it first")) }
+        if f.canMeet == true || f.pay == .protected, sum > 0, sum < 3 { sum -= 1 }
         var level: Level = sum >= 3 ? .high : sum >= 1 ? .some : .low
         // A price nobody compared, or a thing with a fault, is never green.
         if level == .low, f.fault != nil || f.price == nil || (f.usual ?? 0) <= 0 { level = .some }
+        // Nor is one as long as nobody knows how it is paid or who the shop is.
+        if level == .low, f.seller == .shop ? f.shop.map { [$0.number, $0.address, $0.card].contains(nil) } ?? false : f.pay == .open || f.pay == .unsaid { level = .some }
         // A small sum, or paying only when it stands before him: never red. A false address stays red.
         let worth = f.usual ?? f.newPrice, small = (f.price ?? .max) <= smallSum && (worth ?? .max) <= smallSum
         if level == .high, f.falseSite?.pretends != true {
             if small { level = .some; good.append("A small sum") }
-            else if f.canMeet, !f.wantsPaymentFirst { level = .some }
+            else if f.canMeet == true, f.pay != .first, !f.alarms.contains(where: { $0.weight >= 3 }) { level = .some }
         }
-        if f.canMeet, !f.wantsPaymentFirst { todo.append("Test it when you meet, and pay only then.") }
+        if f.canMeet == true, f.pay != .first { todo.append("Test it when you meet, and pay only then.") }
         if todo.isEmpty { todo.append("Read the whole ad once more before you pay.") }
         return Risk(level: level, raised: up.sorted { $0.weight > $1.weight }.map(\.text), unknown: open.sorted { $0.weight > $1.weight }.map(\.text), lowered: good, advice: todo)
     }
@@ -274,7 +298,9 @@ public struct Risk: Equatable, Sendable {
 public enum AdText {
     public struct Read: Equatable, Sendable {
         public var link: String?; public var price: Int?; public var title: String?
-        public init(link: String? = nil, price: Int? = nil, title: String? = nil) { self.link = link; self.price = price; self.title = title }
+        /// The whole ad, when more than its name was copied.
+        public var text: String?
+        public init(link: String? = nil, price: Int? = nil, title: String? = nil, text: String? = nil) { self.link = link; self.price = price; self.title = title; self.text = text }
     }
     public static func read(_ text: String) -> Read {
         var out = Read()
@@ -287,6 +313,8 @@ public enum AdText {
         out.title = rest.split(whereSeparator: \.isNewline).map { String($0).trimmed }
             .first { $0.contains(where: \.isLetter) && price(in: $0) == nil }
             .map { String($0.prefix(120)) }
+        let whole = rest.trimmed
+        if whole.count > (out.title?.count ?? 0) + 25 { out.text = String(whole.prefix(8000)) }
         return out
     }
     /// Words before a sum that is not what he pays, and words before one that is. The last of them before the sum decides.

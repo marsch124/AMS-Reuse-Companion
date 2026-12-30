@@ -55,7 +55,34 @@ struct Found: Codable, Equatable {
     var ratingsMissing = false
     /// How many days back the sales go.
     var soldDays = 119
-    var usual: Usual? { Usual.from(sold) }
+    /// The whole number of ads Tradera has for these words.
+    var total: Int?
+    /// What he had seen when he last looked, before this search: the ads with their fixed price (0 = none).
+    var seen: [Int: Int]?
+    var seenAt: Date?
+    /// He has looked at THIS list.
+    var looked: Date?
+    /// What only the ad itself says, by the ad's number.
+    var details: [Int: ItemDetail]?
+    func usual(for t: Thing) -> Usual? { Usual.from(sold, for: t) }
+    var before: Before? { seen.flatMap { s in seenAt.map { Before(seen: s, at: $0, whole: (total ?? .max) <= TraderaAPI.perPage) } } }
+    /// How many ads are new, and how many cheaper, since he last looked; nil after a first search.
+    var news: (new: Int, cheaper: Int)? {
+        guard let before else { return nil }
+        let live = listings.filter { ($0.ends ?? .distantFuture) > Date() && details?[$0.id]?.ended != true }
+        return (live.filter { before.isNew($0, details?[$0.id]) }.count, live.filter { before.was($0) != nil }.count)
+    }
+    /// Takes over what the search before knew: what he has seen, and the ads' own details.
+    mutating func follow(_ old: Found?) {
+        guard let old, old.askedWords == askedWords else { return }
+        if let when = old.looked {
+            var s = old.seen ?? [:]
+            if s.count > 3000 { s = [:] }
+            for l in old.listings { s[l.id] = l.price ?? 0 }
+            seen = s; seenAt = when
+        } else { seen = old.seen; seenAt = old.seenAt }
+        details = old.details
+    }
     var period: String { soldDays >= 100 ? "4 months" : "\(soldDays) days" }
     /// Older than an hour: prices and auctions may have moved.
     var isOld: Bool { Date().timeIntervalSince(at) > 3600 }
@@ -66,6 +93,7 @@ struct Found: Codable, Equatable {
         let have = Set(listings.map(\.id))
         listings += p.listings.filter { !have.contains($0.id) }
         pages[o.rawValue] = Pages(page: page, pages: p.pages)
+        if o == .risk { total = p.total }
     }
 }
 
@@ -107,7 +135,13 @@ final class Market: ObservableObject {
     private var failed: [String: (words: String, from: Int?, to: Int?, run: @MainActor () -> Void)] = [:]
     /// The app is in front. Nothing is tried again behind the others.
     var isInFront = true
-    private enum Ask: String { case search, sold, ratings }
+    private enum Ask: String { case search, sold, ratings, items }
+    /// The Tradera ads he follows for an item: they are looked at too, to see whether they are still for sale.
+    var followed: (String) -> [Int] = { _ in [] }
+    private var readingDetails: Set<String> = []
+    /// The item being looked at by "Check all".
+    @Published private(set) var checking: String?
+    @Published private(set) var checked: Set<String> = []
     /// Tradera's limit was reached for this kind of question: it is not asked by itself for ten minutes. Kept over a restart.
     private func isQuiet(_ a: Ask) -> Bool { (UserDefaults.standard.object(forKey: "quiet-" + a.rawValue) as? Date ?? .distantPast) > Date() }
     private static func mark(_ k: TraderaAPI.Key?) -> String? { k.map { String(StoreFiles.sha256(Data(($0.appID + "|" + $0.appKey).utf8)).prefix(16)) } }
@@ -220,7 +254,11 @@ final class Market: ObservableObject {
             // The app was left while sales or ratings were still coming: only those are fetched.
             guard !isTest, !readingSold.contains(id), (readingRatings[id] ?? 0) <= 0, let key else { return }
             if f.soldMissing, !isQuiet(.sold) { soldAgain(thing) }
-            if f.ratingsMissing, !isQuiet(.ratings) { let mine = turn[id]; Task { await fetchRatings(thing, mine: mine, key: key) } }
+            let mine = turn[id]
+            Task {
+                if f.ratingsMissing, !isQuiet(.ratings) { await fetchRatings(thing, mine: mine, key: key) }
+                await fetchDetails(thing, mine: mine, key: key)
+            }
             return
         }
         search(thing, byItself: true)
@@ -278,6 +316,7 @@ final class Market: ObservableObject {
                 let same = before?.askedWords == asked
                 var f = Found(words: words, from: from, to: to, askedWords: asked, askedFrom: askedFrom, askedTo: askedTo, at: Date(), listings: [], pages: [:],
                               sold: same ? before?.sold ?? [] : [], soldAt: same ? before?.soldAt : nil, soldMissing: !fresh, ratings: before?.ratings ?? [:], ratingsMissing: true, soldDays: same ? before?.soldDays ?? 119 : 119)
+                f.follow(before)
                 f.add(first, .risk, page: 1)
                 if let second { f.add(second, order, page: 1) }
                 found[id] = f
@@ -292,6 +331,7 @@ final class Market: ObservableObject {
                 let sales = await sold
                 if !fresh { takeSold(id, sales, mine) }
                 await ratings
+                await fetchDetails(thing, mine: mine, key: key, again: true)
             } catch {
                 // The sales still on their way are given up with this.
                 guard turn[id] == mine else { return }
@@ -345,6 +385,7 @@ final class Market: ObservableObject {
                 keep(id)
                 if self.order != order { sorted(thing) }
                 await fetchRatings(thing, mine: mine, key: key)
+                await fetchDetails(thing, mine: mine, key: key)
             } catch {
                 guard turn[id] == mine else { return }
                 busy.remove(id); problem[id] = Market.problem(error)
@@ -386,7 +427,7 @@ final class Market: ObservableObject {
         let id = thing.id
         guard let f = found[id] else { return }
         let seller = Dictionary(f.listings.map { ("tradera-\($0.id)", $0.sellerID) }, uniquingKeysWith: { a, _ in a })
-        let shown = Results.hits(thing: thing, finds: [], listings: f.listings, ratings: f.ratings, usual: f.usual, order: order)
+        let shown = Results.hits(thing: thing, finds: [], listings: f.listings, ratings: f.ratings, usual: f.usual(for: thing), order: order)
         var seen = Set<Int>()
         var left = Array(shown.compactMap { seller[$0.id] }.filter { $0 > 0 && (again || f.ratings[$0] == nil) && seen.insert($0).inserted }.prefix(100))
         let wanted = left
@@ -412,6 +453,97 @@ final class Market: ObservableObject {
         readingRatings[id, default: 1] -= 1
         if (readingRatings[id] ?? 0) <= 0 { found[id]?.ratingsMissing = wanted.contains { found[id]?.ratings[$0] == nil } }
         keep(id)
+    }
+
+    /// Freight, pictures, whole text and start of the ads at the top, five at a time. `again`: those he follows are asked
+    /// once more, to see whether they are still for sale.
+    private func fetchDetails(_ thing: Thing, mine: Int?, key: TraderaAPI.Key, again: Bool = false) async {
+        let id = thing.id
+        guard let f = found[id], !readingDetails.contains(id), !isQuiet(.items) else { return }
+        readingDetails.insert(id)
+        defer { readingDetails.remove(id) }
+        let have = f.details ?? [:]
+        let shown = Results.hits(thing: thing, finds: [], listings: f.listings, ratings: f.ratings, usual: f.usual(for: thing), order: order).compactMap { h -> Int? in if case .tradera(let n) = h.source { n } else { nil } }
+        var seen = Set<Int>()
+        var left = (followed(id).filter { again || have[$0] == nil } + shown.prefix(60).filter { have[$0] == nil }).filter { seen.insert($0).inserted }
+        while !left.isEmpty, turn[id] == mine, !Task.isCancelled {
+            let batch = left.prefix(5); left.removeFirst(batch.count)
+            let got = await details(Array(batch), key)
+            if got.isEmpty { break }
+            if turn[id] == mine { found[id]?.details = (found[id]?.details ?? [:]).merging(got) { $1 } }
+        }
+        if turn[id] == mine { keep(id) }
+    }
+    private func details(_ ids: [Int], _ key: TraderaAPI.Key) async -> [Int: ItemDetail] {
+        var got: [Int: ItemDetail] = [:]
+        await withTaskGroup(of: (Int, ItemDetail?).self) { group in
+            for n in ids { group.addTask {
+                do { return (n, try TraderaAPI.readItem(await self.ask(TraderaAPI.item(n, key: key), .items))) }
+                catch let a as Answer where a.code == 404 || a.code == 410 { return (n, ItemDetail(ended: true)) }
+                catch { return (n, nil) }
+            } }
+            for await (n, d) in group { if let d { got[n] = d } }
+        }
+        return got
+    }
+
+    /// The list has stood before him for a moment: the next search says what is new since now.
+    func looked(_ id: String) {
+        guard found[id] != nil, found[id]?.looked == nil else { return }
+        found[id]?.looked = Date()
+        keep(id)
+    }
+
+    /// Searches every item, one after the other. Only the ads and what is new: sales and sellers follow when he opens one.
+    func checkAll(_ things: [Thing]) {
+        guard checking == nil, hasKey else { return }
+        let list = things.filter { $0.sites.contains(Site.tradera.id) && !Search.words($0).isEmpty }
+        checked = []
+        guard !list.isEmpty else { return }
+        checking = list[0].id
+        Task {
+            for t in list {
+                checking = t.id
+                recall(t.id)
+                if isTest { if found[t.id] == nil { found[t.id] = Market.sample(words: Search.words(t), from: t.interval.from, to: t.interval.to) } }
+                else if let key, !(await check(t, key)) { break }
+                checked.insert(t.id)
+            }
+            checking = nil
+        }
+    }
+    /// False when going on makes no sense: the key is refused, a limit is reached, there is no internet.
+    private func check(_ t: Thing, _ key: TraderaAPI.Key) async -> Bool {
+        let id = t.id
+        guard !busy.contains(id) else { return true }
+        turn[id, default: 0] += 1
+        let mine = turn[id], words = Search.words(t), (from, to) = t.interval, before = found[id], same = before?.askedWords == words
+        work[id]?.cancel(); busy.insert(id); readingSold.remove(id); readingRatings[id] = nil
+        do {
+            let p = try await page(words, from, to, .risk, 1, key)
+            guard turn[id] == mine else { return true }
+            var f = Found(words: words, from: from, to: to, askedWords: words, askedFrom: from, askedTo: to, at: Date(), listings: [], pages: [:],
+                          sold: same ? before?.sold ?? [] : [], soldAt: same ? before?.soldAt : nil, soldMissing: true, ratings: before?.ratings ?? [:], ratingsMissing: true, soldDays: same ? before?.soldDays ?? 119 : 119)
+            f.follow(before)
+            f.add(p, .risk, page: 1)
+            // Only an ad he has not seen can be new, and its own page says since when it is there.
+            if let seen = f.seen {
+                var left = f.listings.map(\.id).filter { seen[$0] == nil && f.details?[$0] == nil }
+                while !left.isEmpty, turn[id] == mine {
+                    let batch = Array(left.prefix(5)); left.removeFirst(batch.count)
+                    let got = await details(batch, key)
+                    if got.isEmpty { break }
+                    f.details = (f.details ?? [:]).merging(got) { $1 }
+                }
+            }
+            guard turn[id] == mine else { return true }
+            found[id] = f; problem[id] = nil; failed[id] = nil; busy.remove(id); keep(id)
+            return true
+        } catch {
+            guard turn[id] == mine else { return true }
+            busy.remove(id); problem[id] = Market.problem(error)
+            return problem[id]?.kind == .other && problem[id]?.again != true
+        }
     }
 
     struct Answer: Error { let code: Int }
@@ -448,6 +580,6 @@ final class Market: ObservableObject {
 
     private static func sample(words: String, from: Int?, to: Int?) -> Found {
         Found(words: words, from: from, to: to, askedWords: words, askedFrom: from, askedTo: to, at: Date(), listings: ReuseData.sampleListings(), pages: ["risk": .init(), "price": .init(), "ending": .init()],
-              sold: ReuseData.sampleSold(), soldAt: Date(), ratings: ReuseData.sampleRatings)
+              sold: ReuseData.sampleSold(), soldAt: Date(), ratings: ReuseData.sampleRatings, total: 2, seen: [900002: 0], seenAt: Date().addingTimeInterval(-86400), details: ReuseData.sampleDetails())
     }
 }

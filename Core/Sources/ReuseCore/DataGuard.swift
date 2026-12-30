@@ -5,10 +5,10 @@ import Foundation
 
 public extension ReuseData {
     /// How many of every kind, for proving a copy or a file.
-    struct Counts: Equatable, Sendable { public var things = 0, finds = 0, sites = 0, unreadable = 0, unknown = 0 }
+    struct Counts: Equatable, Sendable { public var things = 0, finds = 0, sites = 0, marks = 0, unreadable = 0, unknown = 0 }
     var counts: Counts {
-        Counts(things: things.count, finds: finds.count, sites: sites.count,
-               unreadable: unreadableThings.count + unreadableFinds.count + unreadableSites.count, unknown: extra.count)
+        Counts(things: things.count, finds: finds.count, sites: sites.count, marks: marks.count,
+               unreadable: unreadableThings.count + unreadableFinds.count + unreadableSites.count + unreadableMarks.count, unknown: extra.count)
     }
     /// No record of any kind. A file that holds nothing is never written: it could only ever replace something.
     var holdsNothing: Bool { counts == Counts() }
@@ -30,7 +30,8 @@ public enum DataGuard {
         func go<T: Record>(_ path: WritableKeyPath<ReuseData, [T]>) {
             var list = copy[keyPath: path]
             let inCopy = Set(list.map(\.id))
-            for i in list.indices { list[i].meta.modifiedAt = now; if !list[i].isRemoved { back += 1 } }
+            let old = Dictionary(current[keyPath: path].map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for i in list.indices { list[i] = list[i].stampedWhole(over: old[list[i].id], now: now); if !list[i].isRemoved { back += 1 } }
             for var r in current[keyPath: path] where !inCopy.contains(r.id) {
                 if !r.isRemoved { removed += 1; r.meta.deletedAt = now }
                 r.meta.modifiedAt = now
@@ -38,9 +39,9 @@ public enum DataGuard {
             }
             out[keyPath: path] = list
         }
-        go(\.things); go(\.finds); go(\.sites)
+        go(\.things); go(\.finds); go(\.sites); go(\.marks)
         let both = ReuseData.merged(current, copy)
-        out.unreadableThings = both.unreadableThings; out.unreadableFinds = both.unreadableFinds; out.unreadableSites = both.unreadableSites
+        out.unreadableThings = both.unreadableThings; out.unreadableFinds = both.unreadableFinds; out.unreadableSites = both.unreadableSites; out.unreadableMarks = both.unreadableMarks
         out.format = both.format; out.least = both.least; out.extra = both.extra
         return Restored(data: out, removed: removed, broughtBack: back)
     }

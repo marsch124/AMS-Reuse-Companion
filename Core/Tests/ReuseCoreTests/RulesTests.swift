@@ -4,7 +4,7 @@ import XCTest
 final class RulesTests: XCTestCase {
     func testSearchWordsComeFromTheModelElseTheDescription() {
         XCTAssertEqual(Search.words(Thing(describe: "something", model: " MacBook  Air, M3 ")), "MacBook Air M3")
-        XCTAssertEqual(Search.words(Thing(describe: "A light blue chair for the balcony")), "A light blue chair")
+        XCTAssertEqual(Search.words(Thing(describe: "A light blue chair for the balcony")), "light blue chair")
         XCTAssertEqual(Search.words(Thing()), "")
     }
     func testAddressesKeepSpecialLettersSafe() {
@@ -30,7 +30,7 @@ final class RulesTests: XCTestCase {
         XCTAssertFalse(r.reasons.isEmpty, line: line); XCTAssertFalse(r.advice.isEmpty, line: line)
     }
     func testRiskSaysWhy() {
-        risk(.init(price: 4500, usual: 8800, seller: .new, wantsPaymentFirst: true), .high, "Far under the usual price")
+        risk(.init(price: 4500, usual: 8800, seller: .new, pay: .first), .high, "Far under the usual price")
         risk(.init(price: 9490, usual: 8800, seller: .shop), .low); risk(.init(price: 7900, usual: 8800, rating: 4.9, good: 310, bad: 2), .low, "A little under the usual price"); risk(.init(price: 8800, usual: 8800, seller: .rated), .low, "Near the usual price")
         risk(.init(price: 6900, usual: 8800), .some, "No seller rating"); risk(.init(), .some)
         XCTAssertTrue(Risk.of(.init(price: 7900, usual: 8800, good: 200, bad: 10)).reasons.contains("200 good, 10 bad ratings this year"))
@@ -41,9 +41,9 @@ final class RulesTests: XCTestCase {
         risk(.init(isAuction: true, rating: 4.9, good: 50, bad: 0), .some, "The final price is not known yet")
     }
     func testNotEveryBargainIsAnAlarm() {
-        risk(.init(price: 90, usual: 200, canMeet: true), .some, "Far under the usual price"); risk(.init(price: 90, usual: 200, wantsPaymentFirst: true), .some)
-        risk(.init(price: 100, usual: 8800, wantsPaymentFirst: true), .high); risk(.init(price: 100, usual: 8800, canMeet: true), .some, "Far under the usual price")
-        risk(.init(price: 100, usual: 8800, wantsPaymentFirst: true, canMeet: true), .high, nil)
+        risk(.init(price: 90, usual: 200, canMeet: true), .some, "Far under the usual price"); risk(.init(price: 90, usual: 200, pay: .first), .some)
+        risk(.init(price: 100, usual: 8800, pay: .first), .high); risk(.init(price: 100, usual: 8800, canMeet: true), .some, "Far under the usual price")
+        risk(.init(price: 100, usual: 8800, pay: .first, canMeet: true), .high, nil)
     }
     func testBadRatingsCount() {
         risk(.init(price: 900, usual: 900, good: 0, bad: 3), .high, "Only bad ratings this year"); risk(.init(price: 900, usual: 900, good: 0, bad: 10), .high)
@@ -101,7 +101,7 @@ final class RulesTests: XCTestCase {
     func testWishesYearAndOrder() {
         let d = ReuseData.sample(); let t = d.thing("thing-mac")!
         let hits = Results.hits(thing: t, finds: d.finds(of: t.id), listings: ReuseData.sampleListings(), ratings: ReuseData.sampleRatings, usual: Usual.from(ReuseData.sampleSold()), order: .risk)
-        XCTAssertEqual(hits.count, 5); XCTAssertEqual(hits.first?.id, "tradera-900001"); XCTAssertEqual(hits.first?.has, ["16 GB", "Swedish keyboard"]); XCTAssertEqual(hits.last?.risk.level, .high)
+        XCTAssertEqual(hits.count, 5); XCTAssertEqual(hits.first?.id, "find-find-1", "what he keeps stands on top"); XCTAssertEqual(hits[1].id, "tradera-900001"); XCTAssertEqual(hits[1].has, ["16 GB", "Swedish keyboard"]); XCTAssertEqual(hits.last?.risk.level, .high)
         XCTAssertEqual(Search.year(in: "Volvo 1999 år, 2600 mil", thisYear: 2026), 1999); XCTAssertNil(Search.year(in: "Model 9900"))
     }
     func testAnAdHeAddedShowsOnce() {
@@ -200,9 +200,9 @@ final class SafetyTests: XCTestCase {
         let one = ReuseData.merged(d, other), two = ReuseData.merged(other, d)
         guard case .array(let list)? = one.extra["sales"] else { return XCTFail("the list is gone") }
         XCTAssertEqual(list.count, 2); XCTAssertEqual(list[0]["kr"], .number(9)); XCTAssertEqual(two.extra["sales"], one.extra["sales"])
-        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":2,"things":[]}"#.utf8)).isFromNewerVersion, "without permission it stays locked")
-        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":3,"least":2}"#.utf8)).isFromNewerVersion)
-        XCTAssertFalse(String(decoding: try JSONEncoder.app.encode(ReuseData.sample()), as: UTF8.self).contains("least"), "0.2 writes nothing new")
+        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":3,"things":[]}"#.utf8)).isFromNewerVersion, "without permission it stays locked")
+        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":4,"least":3}"#.utf8)).isFromNewerVersion)
+        XCTAssertEqual(ReuseData.sample().least, 1, "a device on 0.2 may go on saving")
     }
     func testRestoreHolds() {
         let copy = ReuseData.sample(now: Date(timeIntervalSince1970: 0)); var now = copy; now.things[0].model = "changed"; now.things[0].meta.modifiedAt += 100; now.sites.append(Site(name: "New", address: "https://a.se/{words}"))

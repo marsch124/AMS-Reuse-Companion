@@ -8,9 +8,10 @@ struct SettingsScreen: View {
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.dismiss) private var dismiss
     @State private var showKey = false
-    enum Page: Hashable { case copies, guide, news }
+    @State private var showWrong = false
+    enum Page: Hashable { case copies, removed, guide, news }
     @State private var path: [Page] = {
-        switch LaunchArg.value("-page") { case "copies": [.copies]; case "guide": [.guide]; case "news": [.news]; default: [] }
+        switch LaunchArg.value("-page") { case "copies": [.copies]; case "removed": [.removed]; case "guide": [.guide]; case "news": [.news]; default: [] }
     }()
 
     var body: some View {
@@ -28,19 +29,22 @@ struct SettingsScreen: View {
                         Button { store.syncNow() } label: { row("arrow.triangle.2.circlepath", Theme.item, store.syncing ? "Syncing…" : "Sync now", nil) }.buttonStyle(.plain).disabled(store.syncing).accessibilityIdentifier("settings-sync")
                     }
                     NavigationLink(value: Page.copies) { row("lifepreserver.fill", Color(hex: Paint.navy), "Safety copies", "One a day") }.accessibilityIdentifier("settings-copies")
+                    NavigationLink(value: Page.removed) { row("trash.fill", Theme.new, "Removed", "Put one thing back") }.accessibilityIdentifier("settings-removed")
                 } header: { PartHeading(text: "iCloud", symbol: "icloud.fill", colour: Color(hex: Paint.sky)) }
                 Section {
                     NavigationLink(value: Page.guide) { row("book.fill", Color(hex: Paint.rose), "How it works", "With Signs in this app") }.accessibilityIdentifier("settings-guide")
                     NavigationLink(value: Page.news) { row("gift.fill", Color(hex: Paint.pink), "What's new", nil) }.accessibilityIdentifier("settings-whatsnew")
+                    Button { showWrong = true } label: { row("phone.arrow.up.right.fill", Color(hex: Paint.steel), "If it went wrong", "Bank, site, police", opens: true) }.buttonStyle(.plain).accessibilityIdentifier("settings-wrong")
                 } header: { PartHeading(text: "About", symbol: "info.circle.fill", colour: Color(hex: Paint.rose)) } footer: { Text("Version \(AppVersion.text)").accessibilityIdentifier("settings-version") }
             }
             .formStyle(.grouped).navigationTitle("Settings").inlineTitle()
             .navigationDestination(for: Page.self) { p in
-                switch p { case .copies: SafetyCopiesScreen(); case .guide: GuideView(); case .news: WhatsNewView() }
+                switch p { case .copies: SafetyCopiesScreen(); case .removed: RemovedScreen(); case .guide: GuideView(); case .news: WhatsNewView() }
             }
             .toolbar { if isSheet { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("Done").foregroundStyle(.white) }.mainButton().accessibilityIdentifier("settings-done") } } }
         }
         .sheet(isPresented: $showKey) { KeySheet().modifier(TestLook()) }
+        .sheet(isPresented: $showWrong) { WrongSheet(hit: nil).modifier(TestLook()) }
         .onAppear { paragon.look() }
         .screenID("settings-screen")
     }

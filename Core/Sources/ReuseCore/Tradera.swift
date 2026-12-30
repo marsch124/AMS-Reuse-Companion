@@ -21,13 +21,30 @@ public struct Listing: Codable, Equatable, Identifiable, Sendable {
     public var rating: Double?
     public var isShop: Bool
     public var about: String
+    /// More pictures, large (since 0.3; nil in results kept from before).
+    public var pictures: [String]?
 
     /// The price to compare with others: only a fixed one says something.
     public var price: Int? { fixedPrice }
     public init(id: Int, title: String, fixedPrice: Int? = nil, bid: Int? = nil, bids: Int = 0, ends: Date? = nil, link: String = "", picture: String? = nil,
-                sellerID: Int = 0, sellerName: String = "", rating: Double? = nil, isShop: Bool = false, about: String = "") {
+                sellerID: Int = 0, sellerName: String = "", rating: Double? = nil, isShop: Bool = false, about: String = "", pictures: [String]? = nil) {
         self.id = id; self.title = title; self.fixedPrice = fixedPrice; self.bid = bid; self.bids = bids; self.ends = ends; self.link = link; self.picture = picture
-        self.sellerID = sellerID; self.sellerName = sellerName; self.rating = rating; self.isShop = isShop; self.about = about
+        self.sellerID = sellerID; self.sellerName = sellerName; self.rating = rating; self.isShop = isShop; self.about = about; self.pictures = pictures
+    }
+}
+
+/// What only the ad itself says: its freight, its large pictures, since when it is there.
+public struct ItemDetail: Codable, Equatable, Sendable {
+    public var started: Date?
+    /// What each way of sending costs.
+    public var freight: [Int]
+    public var pickup: Bool
+    public var pictures: [String]
+    public var about: String
+    public var city: String
+    public var ended: Bool
+    public init(started: Date? = nil, freight: [Int] = [], pickup: Bool = false, pictures: [String] = [], about: String = "", city: String = "", ended: Bool = false) {
+        self.started = started; self.freight = freight; self.pickup = pickup; self.pictures = pictures; self.about = about; self.city = city; self.ended = ended
     }
 }
 
@@ -108,13 +125,17 @@ public enum TraderaAPI {
         request(base.appendingPathComponent("users/\(sellerID)/feedback/summary"), key)
     }
 
+    /// One ad with its freight, pictures and whole text.
+    public static func item(_ id: Int, key: Key) -> URLRequest { request(base.appendingPathComponent("items/\(id)"), key) }
+
     // MARK: Reading the answers. Every field may be missing.
 
     private struct SearchAnswer: Decodable {
         struct Item: Decodable {
             var id: Int?, shortDescription: String?, buyItNowPrice: Int?, sellerId: Int?, sellerAlias: String?, maxBid: Int?, thumbnailLink: String?
-            var sellerDsrAverage: Double?, endDate: String?, nextBid: Int?, isEnded: Bool?, itemType: String?, itemUrl: String?, bidCount: Int?, longDescription: String?
+            var sellerDsrAverage: Double?, endDate: String?, nextBid: Int?, isEnded: Bool?, itemType: String?, itemUrl: String?, bidCount: Int?, longDescription: String?, imageLinks: [Picture]?
         }
+        struct Picture: Decodable { var url: String?, format: String? }
         struct Loose: Decodable { let item: Item?; init(from d: Decoder) throws { item = try? Item(from: d) } }
         struct Problem: Decodable { var message: String? }
         var totalNumberOfItems: Int?, totalNumberOfPages: Int?, items: [Loose]?, errors: [Problem]?
@@ -136,10 +157,37 @@ public enum TraderaAPI {
                            bid: auction ? [i.maxBid, i.nextBid].compactMap { $0 }.first { $0 > 0 } : nil, bids: i.bidCount ?? 0,
                            ends: i.endDate.flatMap(moment), link: link, picture: i.thumbnailLink.flatMap { Web.url($0)?.absoluteString },
                            sellerID: i.sellerId ?? 0, sellerName: i.sellerAlias ?? "", rating: i.sellerDsrAverage.flatMap { $0 > 0 ? $0 : nil },
-                           isShop: i.itemType == "ShopItem", about: String((i.longDescription ?? "").prefix(4000)))
+                           isShop: i.itemType == "ShopItem", about: String((i.longDescription ?? "").prefix(4000)), pictures: large(i.imageLinks ?? []))
         }
         var seen = Set<Int>()
         return Page(listings: list.filter { seen.insert($0.id).inserted }, total: a.totalNumberOfItems ?? list.count, pages: a.totalNumberOfPages ?? 1)
+    }
+
+    /// The largest of each picture: Tradera lists every picture in several sizes, named by `format`.
+    private static func large(_ all: [SearchAnswer.Picture]) -> [String] {
+        let sizes = Dictionary(grouping: all.compactMap { p in p.url.flatMap { Web.url($0)?.absoluteString }.map { ($0, (p.format ?? "").lowercased()) } }, by: \.1)
+        let best = ["normal", "gallery", "large", "original"].compactMap { sizes[$0] }.last ?? sizes.max { $0.value.count < $1.value.count }?.value ?? []
+        var seen = Set<String>()
+        return best.map(\.0).filter { seen.insert($0).inserted }.prefix(12).map { $0 }
+    }
+
+    private struct ItemAnswer: Decodable {
+        struct Freight: Decodable { var cost: Int? }
+        struct Status: Decodable { var ended: Bool? }
+        struct Seller: Decodable { var city: String? }
+        var startDate: String?, longDescription: String?, acceptsPickup: Bool?, imageLinks: [String]?, detailedImageLinks: [SearchAnswer.Picture]?, shippingOptions: [Freight]?, status: Status?, seller: Seller?
+    }
+    public static func readItem(_ data: Data) throws -> ItemDetail {
+        let a = try JSONDecoder().decode(ItemAnswer.self, from: data)
+        let fine = large(a.detailedImageLinks ?? [])
+        return ItemDetail(started: a.startDate.flatMap(swedishMoment), freight: (a.shippingOptions ?? []).compactMap(\.cost).filter { $0 >= 0 }, pickup: a.acceptsPickup ?? false,
+                          pictures: fine.isEmpty ? (a.imageLinks ?? []).compactMap { Web.url($0)?.absoluteString } : fine, about: String((a.longDescription ?? "").prefix(8000)), city: a.seller?.city?.trimmed ?? "", ended: a.status?.ended ?? false)
+    }
+    /// The item itself gives Swedish time without saying so ("2026-12-10T19:30:00").
+    static func swedishMoment(_ text: String) -> Date? {
+        if let d = moment(text) { return d }
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.timeZone = swedish.timeZone; f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        return f.date(from: String(text.prefix(19)))
     }
 
     private struct SoldAnswer: Decodable {

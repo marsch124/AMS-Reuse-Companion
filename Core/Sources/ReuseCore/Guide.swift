@@ -3,44 +3,61 @@ import Foundation
 // "How it works" as data, so a test can check it (one short sentence per line, 2–5 lines a part). A line describes only
 // what is on a screen in this version. It has words and signs; pictures follow (paused for every app until 31 Dec 2026).
 public enum Guide {
-    public static let appVersion = "0.2"
+    public static let appVersion = "0.3"
     public struct Sign: Sendable, Equatable, Identifiable { public let id, symbol, hex, name, meaning: String }
     public struct Part: Sendable, Equatable, Identifiable { public let id, title, symbol, hex: String; public let lines: [String] }
 
     public static let parts: [Part] = [
         Part(id: "item", title: "Looking for", symbol: "tag.fill", hex: Paint.navy, lines: [
-            "Say what you want; a model gives the best search.",
-            "The line under the fields shows the words that are searched.",
-            "My list holds everything you are looking for.",
-            "New starts with the sites you used last.",
+            "Say what you want in one sentence, then tap Fill in the rest.",
+            "Each search word is a tile: tap it to leave it out.",
+            "More details has the model, year, wishes and price when new.",
+            "My list shows every item; Check all searches them all.",
         ]),
         Part(id: "sites", title: "Where to look", symbol: "globe", hex: Paint.sky, lines: [
             "Tradera's ads show in the app once you have its free key: tap Connect.",
             "The other sites open with your search filled in.",
-            "Add a site: search it for one word and paste the address you get.",
+            "Add a site leads you through it step by step.",
         ]),
         Part(id: "results", title: "Results", symbol: "list.bullet.rectangle.portrait.fill", hex: Paint.blue, lines: [
-            "The search starts by itself when you open an item.",
-            "Tap \"Usually sold for\" to see every sale.",
-            "Add an ad brings one from another site into the list.",
-            "Lowest price first asks Tradera for its cheapest ads.",
+            "Tap an ad for its pictures, its text, its cost and its risk.",
+            "Keep puts it on top; More has the rest, also Not for me.",
+            "Copy an ad's link on another site and tap Paste here.",
+            "On iPhone and iPad it is shorter: Share, then Reuse.",
+            "Tap \"Usually sold for\" to choose which sales count.",
         ]),
         Part(id: "risk", title: "Risk", symbol: "shield.lefthalf.filled", hex: Paint.amber, lines: [
-            "The sign in an ad's corner says low, some or high.",
-            "Tap it to see why, and what to do now.",
+            "The sign in an ad's corner says low, some or high; tap it to see why.",
+            "An ad from another site first asks you a few things.",
             "A price that was not compared is never green.",
             "It is an estimate: look at the ad yourself before you pay.",
+            "More has Before you pay; Settings has If it went wrong.",
         ]),
         Part(id: "paragon", title: "PARAGON", symbol: "folder.fill", hex: Paint.khaki, lines: [
-            "Choose a project for the item.",
+            "Choose a project for the item under More details.",
             "Task sends the ad with its link to that project.",
             "PARAGON files it the next time you open it.",
+        ]),
+        Part(id: "back", title: "Putting back", symbol: "arrow.uturn.backward", hex: Paint.steel, lines: [
+            "Undo stands at the foot right after you remove or hide something.",
+            "Settings, Removed puts one thing back later.",
+            "Safety copies put back a whole day.",
         ]),
     ]
     public static let signs: [Sign] = [
         Sign(id: "low", symbol: "checkmark.shield.fill", hex: Paint.green, name: "Shield with a tick", meaning: "Low risk"),
         Sign(id: "some", symbol: "exclamationmark.shield.fill", hex: Paint.amber, name: "Shield with an exclamation mark", meaning: "Some risk: something is unclear"),
         Sign(id: "high", symbol: "xmark.shield.fill", hex: "FF3B30", name: "Red shield with a cross", meaning: "High risk"),
+        Sign(id: "asking", symbol: "questionmark.circle.fill", hex: Paint.slate, name: "Question mark", meaning: "Answers are missing, so there is no risk yet"),
+        Sign(id: "kept", symbol: "pin.fill", hex: Paint.navy, name: "Pin", meaning: "You keep this ad; it stands on top"),
+        Sign(id: "asked", symbol: "bubble.left.fill", hex: Paint.navy, name: "Speech bubble", meaning: "You asked the seller"),
+        Sign(id: "agreed", symbol: "hands.clap.fill", hex: Paint.navy, name: "Hands", meaning: "You agreed with the seller"),
+        Sign(id: "bought", symbol: "bag.fill", hex: Paint.navy, name: "Bag", meaning: "You bought it"),
+        Sign(id: "gone", symbol: "flag.slash.fill", hex: Paint.navy, name: "Flag crossed out", meaning: "Gone, no longer for sale"),
+        Sign(id: "away", symbol: "clock.arrow.circlepath", hex: Paint.navy, name: "Clock with an arrow", meaning: "The search does not find this ad any more"),
+        Sign(id: "counts", symbol: "checkmark.square.fill", hex: Paint.blue, name: "Tick in a square", meaning: "Chosen: this site, sale or ad counts"),
+        Sign(id: "now", symbol: "largecircle.fill.circle", hex: Paint.navy, name: "Filled circle in My list", meaning: "The item that is open now"),
+        Sign(id: "swedish", symbol: "character.bubble.fill", hex: Paint.pink, name: "Letter in a bubble", meaning: "Offers the Swedish word"),
         Sign(id: "star", symbol: "star.fill", hex: Paint.pink, name: "Star", meaning: "The ad names one of your wishes"),
         Sign(id: "older", symbol: "calendar", hex: Paint.rose, name: "Calendar on an ad", meaning: "Its title names an older year than you want"),
         Sign(id: "range", symbol: "smallcircle.filled.circle", hex: Paint.blue, name: "Dot on a line", meaning: "This ad's price; most sales lie in the blue part"),

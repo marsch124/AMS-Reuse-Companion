@@ -23,7 +23,7 @@ struct SavePage<Content: View>: View {
                     ToolbarItem(placement: .confirmationAction) { Button { if canSave, action() { dismiss() } } label: { Text(save).foregroundStyle(.white) }.mainButton(ready: canSave).accessibilityIdentifier("\(id)-save") }
                 }
         }
-        .interactiveDismissDisabled(changed).macSheet().notSavedAlert().screenID("\(id)-sheet")
+        .interactiveDismissDisabled(changed).macSheet().screenID("\(id)-sheet")
     }
 }
 
@@ -42,13 +42,22 @@ struct FindSheet: View {
     @State private var opened = ""
     @State private var askRemove = false
     @State private var pasteNote: String?
+    @State private var showHow = LaunchArg.has("-how")
+    /// How many ads were saved while the page stayed open.
+    @State private var saved = 0
     private var key: String { findID ?? "new-" + start.thingID }
 
     var body: some View {
-        SavePage(title: findID == nil ? "Add an ad" : "Edit the ad", id: "find", canSave: !find.title.trimmed.isEmpty || !find.link.trimmed.isEmpty, changed: find != start, cancelled: { store.keepTyped(key, nil) }, action: save) {
+        SavePage(title: findID == nil ? "Add an ad" : "Edit the ad", id: "find", canSave: canSave, changed: find != start, cancelled: { store.keepTyped(key, nil) }, action: save) {
             Section {
                 Spread { Text("Copy the ad's link, then paste it here.").font(.subheadline).foregroundStyle(.secondary) }
-                    second: { PasteButton(supportedContentTypes: [.url, .plainText], payloadAction: paste).buttonBorderShape(.capsule) }.tightRow()
+                    second: {
+                        HStack(spacing: 8) {
+                            Button { withAnimation { showHow.toggle() } } label: { Text("How?") }.buttonStyle(SoftButton(colour: Theme.services)).accessibilityIdentifier("find-how")
+                            PasteButton(supportedContentTypes: [.url, .plainText]) { Pasted.read($0) { take(AdText.read($0)) } }.buttonBorderShape(.capsule).tint(Theme.item)
+                        }
+                    }.tightRow()
+                if showHow { HowToCopy().tightRow() }
                 if let pasteNote { Text(pasteNote).font(.footnote).foregroundStyle(.secondary) }
                 Field(name: "Link", symbol: "link", colour: Theme.services) {
                     TextField("Link", text: $find.link, prompt: Text("https://")).addressPad().accessibilityIdentifier("find-link")
@@ -75,9 +84,26 @@ struct FindSheet: View {
             }
             Section {
                 Picker(selection: $find.seller) { ForEach(SellerKind.allCases) { Text($0.title).tag($0.rawValue) } } label: { said("person.fill", Paint.brown, "Seller") }.tightRow().accessibilityIdentifier("find-seller")
-                Toggle(isOn: $find.wantsPaymentFirst) { said("creditcard.fill", Paint.navy, "Wants payment first") }.tint(Color(hex: Paint.slate)).tightRow().accessibilityIdentifier("find-payment")
-                Toggle(isOn: $find.canMeet) { said("person.2.wave.2.fill", Paint.pink, "You can meet and test it") }.tint(Color(hex: Paint.slate)).tightRow().accessibilityIdentifier("find-meet")
+                if find.knownSeller == .shop, !find.isKnownShop {
+                    yesNo("number", Paint.steel, "Shows a company number", $find.shopNumber, "find-shop-number")
+                    yesNo("mappin.and.ellipse", Paint.rose, "Shows an address", $find.shopAddress, "find-shop-address")
+                    yesNo("creditcard.fill", Paint.navy, "Takes card or invoice", $find.shopCard, "find-shop-card")
+                } else if find.knownSeller != .shop {
+                    Picker(selection: $find.payment) { ForEach(Payment.allCases) { Text($0.title).tag($0) } } label: { said("creditcard.fill", Paint.navy, "How you pay") }.tightRow().accessibilityIdentifier("find-payment")
+                    yesNo("person.2.wave.2.fill", Paint.pink, "You can see it first", $find.meets, "find-meet")
+                }
             } header: { PartHeading(text: "What the ad says", symbol: "text.magnifyingglass", colour: Color(hex: Paint.slate)) } footer: { Text("This decides the risk.") }
+            Section {
+                Field(name: "The ad's own words", symbol: "doc.text.fill", colour: Theme.new) {
+                    TextField("The ad's own words", text: $find.text, prompt: Text("Paste them for stars and warnings"), axis: .vertical).lineLimit(1...8).accessibilityIdentifier("find-text")
+                }
+            }
+            if findID == nil {
+                Section {
+                    Button { if canSave, save() { saved += 1; begin(Find(thingID: desk.thing(store).id)); pasteNote = "Saved, \(count(saved, "ad")). Paste the next one." } } label: { Label("Save and add the next", systemImage: "plus.square.on.square") }
+                        .buttonStyle(SoftButton(colour: Theme.results)).allowsHitTesting(canSave).opacity(canSave ? 1 : 0.55).frame(maxWidth: .infinity).listRowBackground(Color.clear).accessibilityIdentifier("find-next")
+                }
+            }
             if findID != nil {
                 Section { RemoveButton(text: "Remove this ad") { askRemove = true }.accessibilityIdentifier("find-remove") }
             }
@@ -94,6 +120,8 @@ struct FindSheet: View {
                 pasteNote = "What you typed before is still here."
             }
             opened = find.link
+            // What he pasted on Results. Something half typed before stays unless this is another ad.
+            if let p = desk.pasted { desk.pasted = nil; if findID == nil { pasteNote = nil; take(AdText.read(p)) } }
         }
         .onChange(of: find.link) { old, new in
             // A whole ad pasted into the link field is taken apart.
@@ -109,6 +137,11 @@ struct FindSheet: View {
             Button("Cancel", role: .cancel) {}
         }
     }
+    private var canSave: Bool { !find.title.trimmed.isEmpty || !find.link.trimmed.isEmpty }
+    private func begin(_ f: Find) { start = f; find = f; opened = f.link; sitePicked = false }
+    private func yesNo(_ symbol: String, _ hex: String, _ text: String, _ value: Binding<Bool?>, _ id: String) -> some View {
+        Picker(selection: value) { Text("Not answered").tag(Bool?.none); Text("Yes").tag(Bool?.some(true)); Text("No").tag(Bool?.some(false)) } label: { said(symbol, hex, text) }.tightRow().accessibilityIdentifier(id)
+    }
     private func said(_ symbol: String, _ hex: String, _ text: String) -> some View {
         HStack(spacing: 10) { IconBadge(symbol: symbol, colour: Color(hex: hex), size: 34); Text(text) }
     }
@@ -116,17 +149,7 @@ struct FindSheet: View {
         guard store.data.thing(find.thingID) != nil else { pasteNote = "This item was removed on another device, so the ad has no place."; return false }
         if findID != nil, store.data.find(find.id) == nil { pasteNote = "This ad was removed on another device."; return false }
         // Only what he changed here: something another device or a newer version changed meanwhile stays.
-        var out = find
-        if findID != nil, var now = store.data.find(find.id) {
-            if find.title != start.title { now.title = find.title }
-            if find.price != start.price { now.price = find.price }
-            if find.link != start.link { now.link = find.link }
-            if find.site != start.site { now.site = find.site }
-            if find.seller != start.seller { now.seller = find.seller }
-            if find.wantsPaymentFirst != start.wantsPaymentFirst { now.wantsPaymentFirst = find.wantsPaymentFirst }
-            if find.canMeet != start.canMeet { now.canMeet = find.canMeet }
-            out = now
-        }
+        let now = store.data.find(find.id), out = now.map { Find.adopting(find, since: start, onto: $0) } ?? find
         guard store.saveFind(out) else { return false }
         store.keepTyped(key, nil)
         return true
@@ -135,12 +158,6 @@ struct FindSheet: View {
         if r.link != nil { sitePicked = false }
         find.take(r, sites: store.data)
         pasteNote = r == .init() ? "No link or price was found in what you copied." : nil
-    }
-    private func paste(_ items: [NSItemProvider]) {
-        for p in items {
-            if p.canLoadObject(ofClass: URL.self) { _ = p.loadObject(ofClass: URL.self) { u, _ in Task { @MainActor in if let u { take(AdText.read(u.absoluteString)) } } } }
-            else if p.canLoadObject(ofClass: String.self) { _ = p.loadObject(ofClass: String.self) { s, _ in Task { @MainActor in if let s { take(AdText.read(s)) } } } }
-        }
     }
 }
 
@@ -153,23 +170,36 @@ struct SiteSheet: View {
     @State private var askRemove = false
     @State private var name = ""
     @State private var word = "lamp"
+    @State private var copied = false
     @State private var address = ""
     @State private var problem: String?
 
     var body: some View {
         SavePage(title: siteID == nil ? "Add a site" : "Edit the site", id: "site", canSave: !name.trimmed.isEmpty && (siteID != nil || !address.trimmed.isEmpty), changed: siteID == nil ? !(name + address).trimmed.isEmpty : name != (store.data.site(siteID!)?.name ?? name), action: save) {
+            if siteID == nil {
+                Section {
+                    step(1, "Copy this word") {
+                        HStack(spacing: 8) {
+                            TextField("Word", text: $word).addressPad().textFieldStyle(.plain).fixedSize().accessibilityIdentifier("site-word")
+                            Button { Clip.copy(word.trimmed); copied = true } label: { Label(copied ? "Copied" : "Copy the word", systemImage: copied ? "checkmark" : "doc.on.doc") }.buttonStyle(SoftButton(colour: Theme.item)).accessibilityIdentifier("site-copy")
+                        }
+                    }
+                    step(2, "Search the site for it, in your browser") { EmptyView() }
+                    step(3, "Copy the address of the page you get, and paste it") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            PasteButton(supportedContentTypes: [.url, .plainText]) { Pasted.read($0) { address = $0.trimmed; problem = nil; nameIt() } }.buttonBorderShape(.capsule).tint(Theme.item)
+                            TextField("Address", text: $address, prompt: Text("Or type it here"), axis: .vertical).lineLimit(1...4).addressPad().textFieldStyle(.plain).accessibilityIdentifier("site-address")
+                        }
+                    }
+                } footer: {
+                    if let problem { Text(problem).foregroundStyle(Theme.warn).accessibilityIdentifier("site-problem") }
+                    else { Text("The app then puts your own words in place of this one.") }
+                }
+            }
             Section {
                 Field(name: "Name", symbol: "globe", colour: Theme.services) { TextField("Name", text: $name, prompt: Text("What you call it")).accessibilityIdentifier("site-name") }
             }
-            if siteID == nil {
-                Section {
-                    Field(name: "Search the site for this word", symbol: "magnifyingglass", colour: Theme.item) { TextField("Word", text: $word).addressPad().accessibilityIdentifier("site-word") }
-                    Field(name: "Address of the page you get", symbol: "link", colour: Theme.results) { TextField("Address", text: $address, prompt: Text("Paste it here"), axis: .vertical).lineLimit(1...4).addressPad().accessibilityIdentifier("site-address") }
-                } footer: {
-                    if let problem { Text(problem).foregroundStyle(Theme.warn).accessibilityIdentifier("site-problem") }
-                    else { Text("Search the site in your browser, then copy the address of its results. The app puts your own words in place of this one.") }
-                }
-            } else {
+            if siteID != nil {
                 Section { RemoveButton(text: "Remove this site") { askRemove = true }.accessibilityIdentifier("site-remove") }
             }
         }
@@ -178,6 +208,18 @@ struct SiteSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("Ads you added from it stay.") }
         .onAppear { if let siteID, name.isEmpty { name = store.data.site(siteID)?.name ?? "" } }
+    }
+    /// "exempel.se" gives "Exempel"; he can change it.
+    private func nameIt() {
+        guard name.trimmed.isEmpty, let host = Web.url(address)?.host() else { return }
+        let parts = host.split(separator: ".").filter { $0 != "www" && $0 != "m" }
+        if parts.count >= 2 { name = parts[parts.count - 2].capitalized }
+    }
+    private func step(_ n: Int, _ text: String, @ViewBuilder _ content: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            NumberSign(n: n, colour: Theme.services)
+            VStack(alignment: .leading, spacing: 5) { Text(text).fixedSize(horizontal: false, vertical: true); content() }.frame(maxWidth: .infinity, alignment: .leading)
+        }.tightRow()
     }
     private func save() -> Bool {
         if let siteID, var s = store.data.site(siteID) { s.name = name.trimmed; return store.saveSite(s, tickedFor: nil) }
@@ -221,6 +263,7 @@ struct TaskSheet: View {
     private var suggested: String { ParagonLine.suggestion(for: hit, site: store.data.site(hit.siteID)?.name ?? "") }
     private func send() -> Bool {
         problem = !paragon.send(text, link: hit.link, projectID: projectID, for: hit.id)
+        if !problem { store.mark(hit, of: desk.thing(store).id) { $0.taskAt = .stamp } }
         return !problem
     }
 }
@@ -236,43 +279,46 @@ struct SoldSheet: View {
     @EnvironmentObject private var market: Market
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        let found = market.found[desk.thing(store).id]
-        let note = "The middle of these sales on Tradera in the last \(found?.period ?? "4 months"). New and broken ones are left out."
-        let sold = (found?.sold ?? []).filter(Usual.counts).sorted { ($0.day, $0.id) > ($1.day, $1.id) }
+        let thing = desk.thing(store), found = market.found[thing.id], usual = found?.usual(for: thing)
+        let sold = (found?.sold ?? []).filter { $0.price > 0 }.sorted { ($0.day, $0.id) > ($1.day, $1.id) }.map { (sale: $0, out: LeftOut.reason($0, for: thing)) }
+        let counted = sold.filter { $0.out == nil }, left = sold.filter { $0.out != nil }
         NavigationStack {
             List {
-                if let u = found?.usual {
-                    VStack(alignment: .leading, spacing: 6) { Text("Usually sold for \(Money.text(u.price))").font(.headline); PriceRange(usual: u) }.padding(.vertical, 2)
-                }
-                Section {
-                    ForEach(sold) { s in
-                        if let url = Web.url(s.link) {
-                            Link(destination: url) {
-                                HStack(spacing: 10) {
-                                    Text(Money.text(s.price)).font(.body.weight(.semibold)).monospacedDigit()
-                                    Spacer(minLength: 8)
-                                    Text(SoldSheet.day(s.day)).font(.subheadline).foregroundStyle(.secondary)
-                                    Image(systemName: "arrow.up.right.square").font(.body).foregroundStyle(.secondary)
-                                }
-                                .contentShape(Rectangle()).accessibilityElement(children: .combine).accessibilityLabel("\(Money.text(s.price)), \(s.title), \(SoldSheet.day(s.day))")
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                } footer: {
-                    #if os(iOS)
-                    Text(note)
-                    #endif
-                }
-                #if os(macOS)
-                // A list's footer is cut to one line on the Mac.
-                Text(note).font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden)
-                #endif
+                VStack(alignment: .leading, spacing: 6) {
+                    if let usual { Text("Usually sold for \(Money.text(usual.price))").font(.headline); PriceRange(usual: usual) } else { Text("Too few sales to say").font(.headline) }
+                    Text("The middle of the ticked sales on Tradera in the last \(found?.period ?? "4 months"). Untick one that is not the same thing.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.padding(.vertical, 2)
+                Section { ForEach(counted, id: \.sale.id) { row($0.sale, nil, thing) } } header: { PartHeading(text: count(counted.count, "sale"), symbol: "chart.bar.fill", colour: Theme.results) }
+                if !left.isEmpty { Section { ForEach(left, id: \.sale.id) { row($0.sale, $0.out, thing) } } header: { PartHeading(text: "Left out", symbol: "minus.circle.fill", colour: Theme.new) } }
             }
             .tightPage().navigationTitle("Sold for").inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("Done").foregroundStyle(.white) }.mainButton().keyboardShortcut(.cancelAction).accessibilityIdentifier("sold-done") } }
         }
         .macSheet().screenID("sold-sheet")
+    }
+    private func row(_ s: SoldItem, _ out: LeftOut?, _ thing: Thing) -> some View {
+        HStack(spacing: 10) {
+            Button { tick(s, out == nil) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: out == nil ? "checkmark.square.fill" : "square").font(.title3).foregroundStyle(out == nil ? AnyShapeStyle(Theme.results) : AnyShapeStyle(.secondary))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(s.title).font(.subheadline).lineLimit(2)
+                        Text([Money.text(s.price), SoldSheet.day(s.day), out?.reason ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline.weight(out == nil ? .semibold : .regular)).foregroundStyle(out == nil ? .primary : .secondary)
+                    }
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(out == nil ? .isSelected : []).accessibilityHint(out == nil ? "Leaves it out" : "Counts it").accessibilityIdentifier("sale-\(s.id)")
+            if let url = Web.url(s.link) { Link(destination: url) { Image(systemName: "arrow.up.right.square").font(.body).foregroundStyle(.secondary).frame(minWidth: 32, minHeight: 32).contentShape(Rectangle().inset(by: -6)) }.buttonStyle(.plain).accessibilityLabel("See \(s.title)") }
+        }
+    }
+    private func tick(_ s: SoldItem, _ counts: Bool) {
+        desk.edit(store) { t in
+            t.salesOut.removeAll { $0 == s.id }; t.salesIn.removeAll { $0 == s.id }
+            // Only what differs from the app's own judgement is kept.
+            let own = LeftOut.reason(s, for: t) == nil
+            if counts, own { t.salesOut.append(s.id) } else if !counts, !own { t.salesIn.append(s.id) }
+        }
     }
 }
 
@@ -284,7 +330,7 @@ struct RiskSheet: View {
     @EnvironmentObject private var market: Market
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        let thing = desk.thing(store), usual = thing.sites.contains(Site.tradera.id) ? market.found[thing.id]?.usual : nil
+        let thing = desk.thing(store), usual = thing.sites.contains(Site.tradera.id) ? market.found[thing.id]?.usual(for: thing) : nil
         NavigationStack {
             Form {
                 Section {
@@ -320,13 +366,18 @@ struct AboutPriceSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Text("The middle price of what sold on Tradera lately. New and broken ones are left out.").fixedSize(horizontal: false, vertical: true).tightRow()
+                    Text("The middle price of what sold on Tradera lately. New and broken ones, accessories and other sizes are left out. Tap the price to choose for yourself.").fixedSize(horizontal: false, vertical: true).tightRow()
                 } header: { PartHeading(text: "Usually sold for", symbol: "chart.bar.fill", colour: Theme.results) }
                 Section {
                     ForEach([(Risk.Level.low, "Nothing speaks against it."), (.some, "Something is unclear, or the price was not compared."), (.high, "Something that often goes with fraud.")], id: \.0) { level, text in
                         VStack(alignment: .leading, spacing: 4) { RiskSign(level: level); Text(text).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.tightRow()
                     }
+                    VStack(alignment: .leading, spacing: 4) { Label("Answers missing", systemImage: "questionmark.circle.fill").font(.subheadline.weight(.semibold)); Text("The app cannot read this site. Answer on the ad, then it gets its risk.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }.tightRow()
                 } header: { PartHeading(text: "Risk", symbol: "shield.lefthalf.filled", colour: Theme.item) } footer: { Text("It looks at the price, the seller, the address and how you pay. Tap a sign to see why. It is an estimate, never proof.") }
+                Section {
+                    Text("Tradera: 2 kr and 5% for the buyer's protection, at most 499 kr, from private sellers from 200 kr on. With the cheapest freight the ad names.").fixedSize(horizontal: false, vertical: true).tightRow()
+                    Text("“Bid at most” is a tenth under the usual price, and never over your price limit with fee and freight.").fixedSize(horizontal: false, vertical: true).tightRow()
+                } header: { PartHeading(text: "What it costs", symbol: "banknote.fill", colour: Theme.results) }
             }
             .formStyle(.grouped).navigationTitle("Price and risk").inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("Done").foregroundStyle(.white) }.mainButton().keyboardShortcut(.cancelAction).accessibilityIdentifier("about-done") } }

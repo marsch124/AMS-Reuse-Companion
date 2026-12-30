@@ -7,6 +7,41 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 }
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.3", date: "30 Dec 2026", new: [
+            "Paste stands right on Results: copy an ad's link, tap Paste, and the ad opens filled in. \"Save and add the next\" keeps the page open for the next one.",
+            "Share, then Reuse: on iPhone and iPad an ad comes straight from Blocket, Marketplace or Safari. You choose the item; it waits there.",
+            "The ad inside the app: tap an ad for its large pictures, its whole text, what it costs and its risk.",
+            "Keep puts an ad on top of the list, \"Not for me\" hides it. Hidden ads can come back.",
+            "Where an ad stands: asked, agreed, bought or gone, with the price, a note, and the day a task was sent.",
+            "\"New\" on ads that came since you last looked, and \"was 8 500 kr\" on those that got cheaper.",
+            "My list is a page: best price, number of ads and last search of every item. Check all searches them all and says what is new.",
+            "What it really costs: Tradera's fee and the cheapest freight are added. Where freight is not given, the ad says so.",
+            "Bid at most: worked out from the usual price, never over your price limit with fee and freight. You can type your own.",
+            "Compare: two or three ads next to each other, with price, total, risk, wishes and seller.",
+            "Write to the seller: a polite Swedish message with the questions that are open, or an offer. You copy and send it yourself.",
+            "Before you pay: a short page that fits the ad. If it went wrong: bank, chat, site and police 114 14, with everything the app has kept.",
+            "An ad you added asks what is missing, one question at a time, with one tap each. Until then it says \"answers missing\" and shows no risk.",
+            "Warning words in an ad, such as \"Swisha handpenning\", are quoted as a reason and stand in red in its text.",
+            "The search words are small tiles: take one away, or tap \"lamp → lampa\" for the Swedish word.",
+            "\"Usually sold for\": tick or untick each sale. Price and risk follow at once.",
+            "Undo right after you remove or hide something. Settings has Removed, where one thing can be put back.",
+            "Three pictures at the very first start. You can skip them.",
+            "\"How?\" shows with small pictures how to copy a link. After a visit to another site the app reminds you, at most once a day, that you can paste.",
+        ], changed: [
+            "Looking for shows what matters first: description, price and Search. Model, year, wishes, price when new and project are under More details.",
+            "On the iPhone the sites are coloured tiles, two in a row. Tap one to switch it on or off. Before, four tall rows.",
+            "\"Fill in the rest\" also reads the price and the year, and does so on every device. Model and wishes still need Apple Intelligence.",
+            "Words such as \"a\", \"looking for\" and \"in good shape\" are no longer searched. Before, the first four words were.",
+            "How you pay has four answers. Only \"Swish first\" is a heavy reason; the site's own protected payment is not. Before, one switch meant both.",
+            "A shop is no longer green by itself. Company number, address, and card or invoice are asked. mResell is known and needs no answers.",
+            "Cases, chargers and other accessories, and other sizes, are left out of the usual price.",
+            "The whole text of a pasted ad is kept. Before, only link, price and first line were.",
+            "Add a site goes in numbered steps, with \"Copy the word\" and Paste.",
+            "Task and Edit are under More where the ad is narrow, as on the iPhone. \"Task sent\" is remembered on all your devices.",
+        ], fixed: [
+            "Two devices changing different fields of the same item: both changes stay. Before, the older one was lost.",
+            "\"Task sent\" was forgotten when the app closed.",
+        ]),
         ChangeEntry(version: "0.2", date: "30 Dec 2026", new: [
             "Tap the risk of an ad: you see what raises it, what is not known, what speaks for it, and what to do now. A line shows where its price lies among the sales.",
             "The search starts by itself when you open an item. The old list stays until the new one is there.",

@@ -129,20 +129,20 @@ public extension Record {
     var isRemoved: Bool { meta.deletedAt != nil }
 }
 
-/// Newest change per record wins; records only one side knows are kept. Order: a's order, then b's new ones.
-/// `combine` may take something from the losing version into the winner (not used by this app).
+/// The newest change of every FIELD stays (`mergedFields`); records only one side knows are kept. Order: a's order, then b's new ones.
 /// Two different versions with the very same time are settled the same way on every device (never by which side
 /// was given first), so two devices cannot each keep their own.
-public func mergeRecords<T: Record>(_ a: [T], _ b: [T], combine: ((_ winner: T, _ other: T) -> T)? = nil) -> [T] {
+public func mergeRecords<T: Record>(_ a: [T], _ b: [T]) -> [T] {
     var byID: [String: T] = [:]
     var order: [String] = []
     for r in a { if byID[r.id] == nil { order.append(r.id) }; byID[r.id] = r }
     for r in b {
         if let have = byID[r.id] {
+            if have == r { continue }
             var winner = have, other = r
             if r.meta.modifiedAt > have.meta.modifiedAt { winner = r; other = have }
             else if r.meta.modifiedAt == have.meta.modifiedAt, r != have, tieKey(r) > tieKey(have) { winner = r; other = have }
-            byID[r.id] = combine.map { $0(winner, other) } ?? winner
+            byID[r.id] = mergedFields(winner, other)
         } else { byID[r.id] = r; order.append(r.id) }
     }
     return order.compactMap { byID[$0] }

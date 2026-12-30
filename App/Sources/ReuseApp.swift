@@ -55,6 +55,8 @@ private struct ItemCommands: Commands {
             Button("Search") { desk.search(store, market) }.keyboardShortcut(.return, modifiers: .command).disabled(desk.sheet != nil)
             Button("Add a Site…") { desk.sheet = .site(nil) }.disabled(desk.sheet != nil)
             Divider()
+            Button("My List…") { desk.sheet = .list }.keyboardShortcut("l").disabled(desk.sheet != nil)
+            Button("Compare Ads…") { desk.sheet = .compare }.disabled(desk.sheet != nil || desk.hits.count < 2)
             Button("Remove…") { desk.askRemove = true }.disabled(desk.sheet != nil || !desk.isKept(store))
         }
     }
@@ -69,18 +71,19 @@ struct TestLook: ViewModifier {
     func body(content: Content) -> some View { content.preferredColorScheme(TestLook.forced) }
 }
 
-/// "Not saved": a change that could not be kept. On the main window and on every page with Save, because an alert
-/// on the window behind never shows over an open sheet.
+/// "Not saved": a change that could not be kept. On the main window and on every page that opens on top, because an alert
+/// on what lies behind never shows. The page opened last says it.
 private struct NotSavedAlert: ViewModifier {
     let onSheet: Bool
     @EnvironmentObject private var store: Store
+    @State private var level = 0
     func body(content: Content) -> some View {
-        content.alert("Not saved", isPresented: Binding(get: { store.notSaved != nil && store.sheetsOpen == (onSheet ? 1 : 0) },
+        content.alert("Not saved", isPresented: Binding(get: { store.notSaved != nil && store.sheetsOpen == level },
                                                          set: { if !$0 { store.notSaved = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(store.notSaved ?? "") }
-        .onAppear { if onSheet { store.sheetsOpen += 1 } }
-        .onDisappear { if onSheet { store.sheetsOpen = max(0, store.sheetsOpen - 1) } }
+        .onAppear { if onSheet, level == 0 { store.sheetsOpen += 1; level = store.sheetsOpen } }
+        .onDisappear { if onSheet, level > 0 { store.sheetsOpen = level - 1; level = 0 } }
     }
 }
 extension View {
@@ -89,17 +92,54 @@ extension View {
 
 enum Sheet: Identifiable, Equatable {
     case find(String?), site(String?), task(Hit), risk(Hit), about, sold, key, settings
+    case ad(Hit), stand(Hit), letter(Hit), pay(Hit), wrong(Hit?), compare, list, welcome
     var id: String {
         switch self {
         case .find(let i): "find-\(i ?? "new")"
         case .site(let i): "site-\(i ?? "new")"
         case .task(let h): "task-\(h.id)"
         case .risk(let h): "risk-\(h.id)"
+        case .ad(let h): "ad-\(h.id)"
+        case .stand(let h): "stand-\(h.id)"
+        case .letter(let h): "letter-\(h.id)"
+        case .pay(let h): "pay-\(h.id)"
+        case .wrong(let h): "wrong-\(h?.id ?? "")"
+        case .compare: "compare"
+        case .list: "list"
+        case .welcome: "welcome"
         case .about: "about"
         case .sold: "sold"
         case .key: "key"
         case .settings: "settings"
         }
+    }
+}
+
+/// Every page that opens on top, from the main window and from another page.
+struct SheetContent: View {
+    var sheet: Sheet
+    var body: some View {
+        Group {
+            switch sheet {
+            case .find(let id): FindSheet(findID: id)
+            case .site(let id): SiteSheet(siteID: id)
+            case .task(let hit): TaskSheet(hit: hit)
+            case .risk(let hit): RiskSheet(hit: hit)
+            case .ad(let hit): AdPage(first: hit)
+            case .stand(let hit): StandSheet(hit: hit)
+            case .letter(let hit): LetterSheet(hit: hit)
+            case .pay(let hit): BeforePaySheet(hit: hit)
+            case .wrong(let hit): WrongSheet(hit: hit)
+            case .compare: CompareSheet()
+            case .list: MyListSheet()
+            case .welcome: WelcomeSheet()
+            case .about: AboutPriceSheet()
+            case .sold: SoldSheet()
+            case .key: KeySheet()
+            case .settings: SettingsScreen(isSheet: true).presentationSizing(.page)
+            }
+        }
+        .notSavedAlert().modifier(TestLook())
     }
 }
 
@@ -130,7 +170,7 @@ final class Desk: ObservableObject {
         return touched ? draft : store.data.liveThings.first ?? draft
     }
     func isKept(_ store: Store) -> Bool { store.data.thing(thing(store).id) != nil }
-    func pick(_ id: String) { isNew = false; current = id }
+    func pick(_ id: String) { isNew = false; current = id; hintPaste = false }
     /// A new item starts with the sites used last.
     func newThing(_ store: Store) { draft = Thing(sites: store.data.lastSites); touched = false; isNew = true; tab = .item; askWords += 1 }
     func edit(_ store: Store, _ body: (inout Thing) -> Void) {
@@ -146,10 +186,12 @@ final class Desk: ObservableObject {
         guard store.addThing(t) else { return }
         current = t.id; isNew = false; draft = Thing(); touched = false
     }
-    func remove(_ store: Store, _ market: Market) {
-        let id = thing(store).id
+    func remove(_ store: Store, _ market: Market, _ which: String? = nil) {
+        let id = which ?? thing(store).id, isHere = thing(store).id == id
         guard store.removeThing(id) else { return }
-        market.forget(id); isNew = false; current = nil; draft = Thing(); touched = false
+        market.forget(id)
+        guard isHere else { return }
+        isNew = false; current = nil; draft = Thing(); touched = false
     }
     func search(_ store: Store, _ market: Market) {
         let t = thing(store)
@@ -165,11 +207,31 @@ final class Desk: ObservableObject {
     func visited(_ site: String, for thing: String) -> Date? { visits[thing + "|" + site] }
     func visit(_ site: String, for thing: String) {
         visits[thing + "|" + site] = Date()
+        leftForSite = Date()
         if visits.count > 300 { visits = Dictionary(uniqueKeysWithValues: visits.sorted { $0.value > $1.value }.prefix(200).map { ($0.key, $0.value) }) }
         if !Store.isDemo && !Store.isUITesting { UserDefaults.standard.set(visits, forKey: "visits") }
     }
+    /// The list as it stands on Results: the pages about an ad follow it.
+    @Published var hits: [Hit] = []
+    var welcomed = false
+
+    /// "Saw a good one? Paste it here.": on his return from a site, at most once a day.
+    @Published var hintPaste = false
+    private var leftForSite: Date?
+    func cameBack(_ store: Store) {
+        guard let left = leftForSite else { return }
+        leftForSite = nil
+        let day = Date().formatted(.iso8601.year().month().day())
+        guard Date().timeIntervalSince(left) < 3 * 3600, isKept(store), Store.isDemo || Store.isUITesting || UserDefaults.standard.string(forKey: "hintDay") != day else { return }
+        if !Store.isDemo && !Store.isUITesting { UserDefaults.standard.set(day, forKey: "hintDay") }
+        hintPaste = true
+    }
+    /// What he pasted on Results, for the page that opens.
+    var pasted: String?
     /// A find belongs to an item, so there must be one.
-    func addFind(_ store: Store) {
+    func addFind(_ store: Store, pasted text: String? = nil) {
+        hintPaste = false
+        pasted = text
         guard isKept(store) else { tab = .item; askWords += 1; return }
         sheet = .find(nil)
     }
@@ -202,26 +264,22 @@ struct RootView: View {
             .tint(Color.accentColor)
             #endif
             .notSavedAlert(onSheet: false)
-            .sheet(item: $desk.sheet) { sheet in
-                Group {
-                    switch sheet {
-                    case .find(let id): FindSheet(findID: id)
-                    case .site(let id): SiteSheet(siteID: id)
-                    case .task(let hit): TaskSheet(hit: hit)
-                    case .risk(let hit): RiskSheet(hit: hit)
-                    case .about: AboutPriceSheet()
-                    case .sold: SoldSheet()
-                    case .key: KeySheet()
-                    case .settings: SettingsScreen(isSheet: true).presentationSizing(.page)
-                    }
-                }
-                .modifier(TestLook())
-            }
+            .overlay(alignment: .bottom) { UndoBar().padding(.bottom, showsItemAlone ? 64 : 14) }
+            .sheet(item: $desk.sheet) { SheetContent(sheet: $0) }
             .confirmationDialog("Remove “\(desk.thing(store).title)”?", isPresented: $desk.askRemove, titleVisibility: .visible) {
                 Button("Remove", role: .destructive) { desk.remove(store, market) }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("It and the ads you added to it go away on all your devices.") }
-            .onAppear { desk.settle(store); store.firstScreenShown(); paragon.look(); openForPictures() }
+            } message: { Text("It and the ads you added to it go away on all your devices. Settings can put them back.") }
+            .onAppear {
+                market.followed = { [weak store] id in
+                    (store?.data.marks(of: id).values.filter { $0.follows && $0.ad.hasPrefix("tradera-") } ?? []).compactMap { Int($0.ad.dropFirst(8)) }
+                }
+                desk.settle(store); store.firstScreenShown(); paragon.look(); openForPictures(); welcome(); takeShares()
+            }
+            // Shared ads wait until this device's items are read.
+            .onChange(of: store.fileState) { welcome(); takeShares() }
+            .onChange(of: store.data.liveThings.map { Shared.Item(id: $0.id, title: $0.title) }, initial: true) { _, items in shareItems(items) }
+            .onChange(of: desk.sheet) { _, open in if open == nil { takeShares() } }
             #if os(macOS)
             // Quitting the Mac app changes no phase: the last letters are written here.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in store.flush() }
@@ -232,7 +290,7 @@ struct RootView: View {
             .onChange(of: market.ready) { if !showsItemAlone || desk.tab == .results { desk.arrive(store, market, byItself: true) } }
             .onChange(of: phase) { _, new in
                 market.isInFront = new == .active
-                if new == .active { store.cameToFront(); paragon.look(); market.refreshKey(); if !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
+                if new == .active { store.cameToFront(); paragon.look(); desk.cameBack(store); takeShares(); market.refreshKey(); if !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
                 else { store.flush(); if new == .background { store.wentToBack() } }
             }
     }
@@ -260,6 +318,51 @@ struct RootView: View {
         #endif
     }
 
+    /// Three pictures at a real first start: never when there is an item already, here or in iCloud.
+    private func welcome() {
+        guard desk.sheet == nil, store.fileState == .ready, store.data.holdsNothing, !store.cloudSilent else { return }
+        if store.isTestRun { if LaunchArg.has("-welcome"), !desk.welcomed { desk.welcomed = true; desk.sheet = .welcome }; return }
+        guard !UserDefaults.standard.bool(forKey: "welcomed") else { return }
+        UserDefaults.standard.set(true, forKey: "welcomed")
+        desk.sheet = .welcome
+    }
+    /// The Share page shows his items, the one he looks at first.
+    private func shareItems(_ items: [Shared.Item]) {
+        #if os(iOS)
+        guard !store.isTestRun, store.fileState == .ready else { return }
+        let now = desk.thing(store).id
+        Shared.write(items.filter { $0.id == now } + items.filter { $0.id != now })
+        #endif
+    }
+    /// Ads he shared from another app: each becomes an ad of its item, once.
+    private func takeShares() {
+        #if os(iOS)
+        guard store.fileState == .ready, desk.sheet == nil, !store.isTestRun else { return }
+        let waiting = Shared.waiting()
+        guard !waiting.isEmpty else { return }
+        var last: String?, added = 0
+        for s in waiting {
+            let id = "find-share-" + s.id
+            if !store.data.finds.contains(where: { $0.id == id }) {
+                var target = store.data.thing(s.thingID)?.id
+                let r = AdText.read(s.text)
+                if target == nil {
+                    // Its item was removed meanwhile, or there was none yet.
+                    let t = Thing(describe: r.title ?? "Shared ad", sites: store.data.lastSites)
+                    guard store.addThing(t) else { return }
+                    target = t.id
+                }
+                var f = Find(id: id, thingID: target!)
+                f.take(r, sites: store.data)
+                guard store.saveFind(f) else { return }
+                last = target; added += 1
+            }
+            Shared.remove(s.id)
+        }
+        if let last { desk.pick(last); desk.tab = .results; store.say("\(count(added, "shared ad")) added") }
+        #endif
+    }
+
     /// `-open results|settings` and `-sheet find|newfind|task|risk|about|site|sold|key|settings`, for pictures and screen tests.
     private func openForPictures() {
         guard !opened, store.isTestRun else { return }
@@ -277,8 +380,15 @@ struct RootView: View {
         case "about": desk.sheet = .about
         case "risk":
             let t = desk.thing(store), f = market.found[t.id]
-            if let h = Results.hits(thing: t, finds: store.data.finds(of: t.id), listings: ReuseData.sampleListings(), ratings: ReuseData.sampleRatings, usual: f?.usual ?? Usual.from(ReuseData.sampleSold()), order: .risk).last { desk.sheet = .risk(h) }
+            if let h = Results.hits(thing: t, finds: store.data.finds(of: t.id), listings: ReuseData.sampleListings(), ratings: ReuseData.sampleRatings, usual: Usual.from(f?.sold ?? ReuseData.sampleSold(), for: t), order: .risk).last { desk.sheet = .risk(h) }
         case "key": desk.sheet = .key
+        case "list": desk.sheet = .list
+        case "wrong": desk.sheet = .wrong(nil)
+        case "ad", "stand", "letter", "pay", "compare":
+            let t = desk.thing(store), f = market.found[t.id]
+            let hits = Results.hits(thing: t, finds: store.data.finds(of: t.id), listings: ReuseData.sampleListings(), ratings: ReuseData.sampleRatings, usual: Usual.from(f?.sold ?? ReuseData.sampleSold(), for: t), marks: store.data.marks(of: t.id), details: ReuseData.sampleDetails(), order: .risk)
+            desk.hits = hits
+            if let h = hits.first(where: { $0.id == LaunchArg.value("-hit") ?? "tradera-900001" }) { desk.sheet = switch LaunchArg.value("-sheet") { case "ad": .ad(h); case "stand": .stand(h); case "letter": .letter(h); case "pay": .pay(h); default: .compare } }
         case "settings": desk.sheet = .settings
         case "task":
             let t = desk.thing(store)
@@ -288,22 +398,28 @@ struct RootView: View {
     }
 }
 
-/// The items he is looking for: pick one, start a new one, remove this one.
+/// Opens the list of everything he is looking for.
 struct ItemsMenu: View {
-    @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
     var body: some View {
-        let now = desk.thing(store).id
-        Menu {
-            if !store.data.liveThings.isEmpty {
-                Picker("My list", selection: Binding(get: { now }, set: { desk.pick($0) })) {
-                    ForEach(store.data.liveThings) { Text($0.title).tag($0.id) }
-                }
-                .pickerStyle(.inline)
+        Button { desk.sheet = .list } label: { HStack(spacing: 5) { Image(systemName: "tray.full"); Text("My list") }.accessibilityElement(children: .combine) }
+            .accessibilityIdentifier("items-menu")
+    }
+}
+
+/// What was just removed or hidden, with Undo; or a line about what happened.
+struct UndoBar: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        if let u = store.undo {
+            HStack(spacing: 12) {
+                Text(u.text).font(.subheadline).lineLimit(2)
+                if !u.isNote { Button { store.takeBack() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.buttonStyle(SoftButton(colour: Theme.results)).fixedSize().accessibilityIdentifier("undo") }
             }
-            Button { desk.newThing(store) } label: { Label("New", systemImage: "plus") }
-            if desk.isKept(store) { Button { desk.askRemove = true } label: { Label("Remove “\(desk.thing(store).title)”…", systemImage: "trash") } }
-        } label: { HStack(spacing: 5) { Image(systemName: "tray.full"); Text("My list") }.accessibilityElement(children: .combine) }
-        .accessibilityIdentifier("items-menu")
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(Theme.card, in: Capsule()).overlay { Capsule().stroke(.quaternary) }.shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+            .padding(.horizontal, 12).transition(.move(edge: .bottom).combined(with: .opacity)).accessibilityElement(children: .contain).accessibilityIdentifier("undo-bar")
+        }
     }
 }

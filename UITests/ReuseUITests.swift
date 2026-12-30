@@ -13,12 +13,17 @@ final class ReuseUITests: XCTestCase {
         return e
     }
 
+    private func reach(_ e: XCUIElement, _ app: XCUIApplication) -> XCUIElement {
+        for _ in 0..<8 where !(e.exists && e.isHittable) { app.swipeUp(velocity: .slow) }
+        return e
+    }
+
     /// The main path: type a new item, search, see prices and risk, add a find, send a task to PARAGON.
     func testFromAnItemToATask() {
         let app = launch(["-empty"])
-        let model = el(app, "item-model")
-        XCTAssertTrue(model.waitForExistence(timeout: 30))
-        model.tap(); model.typeText("Desk lamp")
+        let words = el(app, "item-describe")
+        XCTAssertTrue(words.waitForExistence(timeout: 30))
+        words.tap(); words.typeText("Desk lamp")
         el(app, "item-search").tap()
         XCTAssertTrue(el(app, "tile-usual").waitForExistence(timeout: 10))
         XCTAssertTrue(el(app, "tile-usual").label.contains("8"), el(app, "tile-usual").label)
@@ -30,11 +35,21 @@ final class ReuseUITests: XCTestCase {
         el(app, "find-save").tap()
         XCTAssertTrue(el(app, "results-count").waitForExistence(timeout: 10))
         XCTAssertTrue(el(app, "results-count").label.contains("3 results"), el(app, "results-count").label)
-        let task = reach(app, "hit-task-tradera-900001")
-        task.tap()
+        // Three questions, one tap each; then the ad has its risk.
+        for answer in ["Good ratings", "When we meet"] {
+            let b = app.buttons["\(answer), Lamp from a neighbour"]
+            XCTAssertTrue(b.waitForExistence(timeout: 10), answer); reach(b, app).tap()
+        }
+        XCTAssertFalse(app.buttons["1 answer missing"].waitForExistence(timeout: 2))
+        #if os(macOS)
+        reach(app, "hit-task-tradera-900001").tap()
+        #else
+        if el(app, "hit-task-tradera-900001").exists { reach(app, "hit-task-tradera-900001").tap() }
+        else { reach(app, "hit-more-tradera-900001").tap(); app.buttons["Task in PARAGON…"].tap() }
+        #endif
         XCTAssertTrue(el(app, "task-save").waitForExistence(timeout: 10))
         el(app, "task-save").tap()
-        XCTAssertTrue(app.buttons["Task sent for MacBook Air 13 M3 16GB 2024"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Task sent")).firstMatch.waitForExistence(timeout: 10))
     }
 
     /// Without a key and without PARAGON the app still helps, and offers nothing that cannot work.
@@ -71,11 +86,43 @@ final class ReuseUITests: XCTestCase {
         throw XCTSkip("Only the iPhone and iPad have it.")
         #else
         let app = launch(["-empty"])
-        let model = el(app, "item-model"); XCTAssertTrue(model.waitForExistence(timeout: 30)); model.tap(); model.typeText("Lamp")
+        let words = el(app, "item-describe"); XCTAssertTrue(words.waitForExistence(timeout: 30)); words.tap(); words.typeText("Lamp")
         el(app, "keys-next").tap(); el(app, "item-from").typeText("100")
         el(app, "keys-next").tap(); el(app, "item-to").typeText("900")
         el(app, "keys-search").tap()
         XCTAssertTrue(el(app, "results-count").waitForExistence(timeout: 10))
         #endif
+    }
+
+    /// An ad opens inside the app; it is kept, hidden, and comes back with Undo.
+    func testKeepHideAndUndo() {
+        let app = launch(["-open", "results"])
+        let ad = el(app, "hit-ad-tradera-900001"); XCTAssertTrue(ad.waitForExistence(timeout: 30)); reach(app, "hit-ad-tradera-900001").tap()
+        XCTAssertTrue(el(app, "ad-text").waitForExistence(timeout: 10)); el(app, "ad-done").tap()
+        let keep = reach(app, "hit-keep-tradera-900001"); keep.tap()
+        XCTAssertTrue(app.buttons["Kept: MacBook Air 13 M3 16GB 2024"].waitForExistence(timeout: 10))
+        reach(app, "hit-more-tradera-900001").tap(); app.buttons["Not for me"].tap()
+        XCTAssertTrue(el(app, "undo").waitForExistence(timeout: 5)); XCTAssertFalse(el(app, "hit-ad-tradera-900001").exists)
+        el(app, "undo").tap(); XCTAssertTrue(el(app, "hit-ad-tradera-900001").waitForExistence(timeout: 10))
+    }
+    /// My list checks every item; one is removed and put back.
+    func testMyListChecksAndPutsBack() {
+        let app = launch(["-sheet", "list"])
+        XCTAssertTrue(el(app, "list-check").waitForExistence(timeout: 30)); el(app, "list-check").tap()
+        XCTAssertTrue(el(app, "list-item-thing-mac").waitForExistence(timeout: 10))
+        el(app, "list-remove-thing-bike").tap(); app.buttons["Remove"].firstMatch.tap()
+        XCTAssertTrue(el(app, "undo").waitForExistence(timeout: 5)); XCTAssertFalse(el(app, "list-item-thing-bike").exists)
+        el(app, "undo").tap(); XCTAssertTrue(el(app, "list-item-thing-bike").waitForExistence(timeout: 10))
+    }
+    /// Two ads side by side, a message with an offer, and the first start's pictures.
+    func testCompareWriteAndWelcome() {
+        var app = launch(["-open", "results", "-sheet", "compare"])
+        XCTAssertTrue(el(app, "compare-table").waitForExistence(timeout: 30)); app.terminate()
+        app = launch(["-open", "results", "-sheet", "letter", "-hit", "find-find-2"])
+        let copy = el(app, "letter-copy"); XCTAssertTrue(copy.waitForExistence(timeout: 30)); copy.tap()
+        XCTAssertTrue(el(app, "letter-asked").waitForExistence(timeout: 5)); app.terminate()
+        app = launch(["-empty", "-welcome"])
+        XCTAssertTrue(el(app, "welcome-next").waitForExistence(timeout: 30)); for _ in 0..<3 { el(app, "welcome-next").tap() }
+        XCTAssertTrue(el(app, "item-describe").waitForExistence(timeout: 10))
     }
 }

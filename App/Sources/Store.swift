@@ -336,7 +336,7 @@ final class Store: ObservableObject {
     /// nothing is written.
     private var startedEmpty = false
     /// iCloud is on but has not said yet what exists in the app's folder: an empty list may only look empty.
-    @Published private var cloudSilent = false
+    @Published private(set) var cloudSilent = false
     /// While looking, looks once more after 11 seconds (no iCloud event may come when there is no file at all).
     private func scheduleLookAgain() {
         guard lookAgain == nil else { return }
@@ -607,41 +607,84 @@ final class Store: ObservableObject {
         flushSoon()
         return true
     }
-    private func stamped<T: Record>(_ record: T) -> T { var r = record; r.meta.modifiedAt = .stamp; return r }
 
     /// Typing in the item's fields: kept at once, written 0.4 s after the last letter.
     func edit(_ id: String, _ body: (inout Thing) -> Void) {
         guard let i = data.things.firstIndex(where: { $0.id == id && !$0.isRemoved }) else { return }
-        var t = data.things[i]
+        let old = data.things[i]
+        var t = old
         body(&t)
-        guard t != data.things[i], !refusesChanges() else { return }
-        t.meta.modifiedAt = .stamp
-        data.things[i] = t
+        guard t != old, !refusesChanges() else { return }
+        data.things[i] = t.stamped(from: old)
         scheduleSave()
     }
     func addThing(_ thing: Thing) -> Bool { change { $0.things.append(thing) } }
     /// Removes the thing and the ads kept with it.
-    func removeThing(_ id: String) -> Bool {
-        change { d in
-            let now = Date.stamp
-            for i in d.things.indices where d.things[i].id == id { d.things[i].meta.deletedAt = now; d.things[i].meta.modifiedAt = now }
-            for i in d.finds.indices where d.finds[i].thingID == id && !d.finds[i].isRemoved { d.finds[i].meta.deletedAt = now; d.finds[i].meta.modifiedAt = now }
-        }
-    }
-    func saveFind(_ find: Find) -> Bool { let f = stamped(find); return change { upsert(&$0.finds, f) } }
-    func removeFind(_ id: String) -> Bool {
-        change { d in for i in d.finds.indices where d.finds[i].id == id { let now = Date.stamp; d.finds[i].meta.deletedAt = now; d.finds[i].meta.modifiedAt = now } }
-    }
+    func removeThing(_ id: String) -> Bool { remove(data.thing(id)?.title ?? "") { $0.remove(things: [id], now: $1) } }
+    func saveFind(_ find: Find) -> Bool { let old = data.finds.first { $0.id == find.id }; return change { upsert(&$0.finds, find.stamped(from: old)) } }
+    func removeFind(_ id: String) -> Bool { remove(data.find(id)?.title ?? "") { $0.remove(finds: [id], now: $1) } }
     /// A new site is ticked for the thing he is looking at.
     func saveSite(_ site: Site, tickedFor thingID: String?) -> Bool {
-        let s = stamped(site)
+        let s = site.stamped(from: data.sites.first { $0.id == site.id })
         return change { d in
             upsert(&d.sites, s)
-            if let i = d.things.firstIndex(where: { $0.id == thingID }), !d.things[i].sites.contains(s.id) { d.things[i].sites.append(s.id); d.things[i].meta.modifiedAt = s.meta.modifiedAt }
+            if let i = d.things.firstIndex(where: { $0.id == thingID }), !d.things[i].sites.contains(s.id) { var t = d.things[i]; t.sites.append(s.id); d.things[i] = t.stamped(from: d.things[i]) }
         }
     }
-    func removeSite(_ id: String) -> Bool {
-        change { d in for i in d.sites.indices where d.sites[i].id == id { let now = Date.stamp; d.sites[i].meta.deletedAt = now; d.sites[i].meta.modifiedAt = now } }
+    func removeSite(_ id: String) -> Bool { remove(data.site(id)?.name ?? "") { $0.remove(sites: [id], now: $1) } }
+
+    // MARK: Undo
+
+    /// What can be taken back right away. It goes by itself after a while; what was removed also stands in Settings.
+    struct Undo: Equatable { var text: String; var at: Date; var hidden: Mark?; var isNote = false }
+    @Published private(set) var undo: Undo?
+    private var undoGoes: Task<Void, Never>?
+    private func offer(_ u: Undo) {
+        withAnimation { undo = u }
+        undoGoes?.cancel()
+        undoGoes = Task { [weak self] in try? await Task.sleep(for: .seconds(10)); if !Task.isCancelled { withAnimation { self?.undo = nil } } }
+    }
+    private func remove(_ title: String, _ body: (inout ReuseData, Date) -> Void) -> Bool {
+        let now = Date.stamp
+        guard change({ body(&$0, now) }) else { return false }
+        offer(Undo(text: "Removed “\(title.trimmed.isEmpty ? "Ad without a name" : title)”", at: now))
+        return true
+    }
+    /// A line that needs no Undo.
+    func say(_ text: String) { offer(Undo(text: text, at: .stamp, isNote: true)) }
+    func takeBack() {
+        guard let u = undo else { return }
+        withAnimation { undo = nil }
+        if let m = u.hidden { _ = saveMark(m.id) { $0.hidden = false } fallback: { m } } else { _ = putBack(u.at) }
+    }
+    func putBack(_ at: Date) -> Bool { change { $0.putBack(at) } }
+
+    // MARK: What he says about an ad
+
+    func mark(_ hit: Hit, of thingID: String) -> Mark? { data.marks.first { $0.id == Mark.id(thingID, hit.id) && !$0.isRemoved } }
+    /// Changes what he said about an ad. What the ad says now is kept with it, because Tradera's ads go.
+    @discardableResult
+    func mark(_ hit: Hit, of thingID: String, _ body: (inout Mark) -> Void) -> Bool {
+        guard data.thing(thingID) != nil else { return false }
+        return saveMark(Mark.id(thingID, hit.id)) { m in
+            if !hit.isAway { m.title = hit.title; m.price = hit.price; m.link = hit.link; m.picture = hit.picture ?? ""; m.seller = hit.seller }
+            let stood = m.stand
+            body(&m)
+            if m.stand != stood { m.standAt = m.stand.isEmpty ? nil : .stamp }
+        } fallback: { Mark(thingID: thingID, ad: hit.id) }
+    }
+    private func saveMark(_ id: String, _ body: (inout Mark) -> Void, fallback: () -> Mark) -> Bool {
+        let old = data.marks.first { $0.id == id }, blank = fallback()
+        var m = old ?? blank
+        if m.isRemoved { m.meta.deletedAt = nil }
+        body(&m)
+        guard m != old, !(old == nil && m == blank) else { return true }
+        // A new one is measured against an empty one, so that two devices marking the same ad both keep their part.
+        return change { upsert(&$0.marks, m.stamped(from: old ?? blank)) }
+    }
+    func hide(_ hit: Hit, of thingID: String) {
+        guard mark(hit, of: thingID, { $0.hidden = true }), let m = mark(hit, of: thingID) else { return }
+        offer(Undo(text: "Hidden: “\(hit.title)”", at: .stamp, hidden: m))
     }
 
     /// A change made by hand on a page with Save: written right away, not in 0.4 s.

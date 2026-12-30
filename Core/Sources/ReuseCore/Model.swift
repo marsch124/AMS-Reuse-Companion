@@ -12,19 +12,22 @@ public struct Meta: Codable, Equatable, Sendable {
     public var modifiedAt: Date
     /// Removed records stay as a tombstone so the removal reaches the other devices.
     public var deletedAt: Date?
+    /// When each field was last changed (since 0.3), so that two devices' changes to different fields both stay.
+    public var fields: [String: Date] = [:]
     public var extra: Extra = [:]
     public init(now: Date = .stamp) { createdAt = now; modifiedAt = now; deletedAt = nil }
-    enum CodingKeys: String, CodingKey, CaseIterable { case createdAt, modifiedAt, deletedAt }
+    enum CodingKeys: String, CodingKey, CaseIterable { case createdAt, modifiedAt, deletedAt, fields }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         createdAt = try c.get(.createdAt, Date(timeIntervalSince1970: 0))
         modifiedAt = try c.get(.modifiedAt, createdAt)
-        deletedAt = try c.opt(.deletedAt)
+        deletedAt = try c.opt(.deletedAt); fields = try c.get(.fields, [:])
         extra = try d.extra(besides: CodingKeys.self)
     }
     public func encode(to e: Encoder) throws {
         var c = e.container(keyedBy: CodingKeys.self)
         try c.encode(createdAt, forKey: .createdAt); try c.encode(modifiedAt, forKey: .modifiedAt); try c.encodeIfPresent(deletedAt, forKey: .deletedAt)
+        if !fields.isEmpty { try c.encode(fields, forKey: .fields) }
         try e.write(extra)
     }
     public mutating func touch(_ now: Date = .stamp) { modifiedAt = now }
@@ -54,6 +57,10 @@ public struct Thing: Record, Sendable {
     public var projectTitle: String
     /// The ids of the sites that are ticked.
     public var sites: [String]
+    /// The search words he chose himself, and the item's own words they were made from: when those change, his are out of date.
+    public var ownWords = "", ownWordsFor = ""
+    /// Sales he took out of the usual price, and ones he put in although the app leaves them out.
+    public var salesOut: [Int] = [], salesIn: [Int] = []
 
     public init(id: String = newID("thing"), describe: String = "", model: String = "", yearFrom: Int? = nil, other: String = "",
                 priceFrom: Int? = nil, priceTo: Int? = nil, newPrice: Int? = nil, projectID: String? = nil, projectTitle: String = "",
@@ -61,7 +68,7 @@ public struct Thing: Record, Sendable {
         self.id = id; meta = Meta(now: now); self.describe = describe; self.model = model; self.yearFrom = yearFrom; self.other = other
         self.priceFrom = priceFrom; self.priceTo = priceTo; self.newPrice = newPrice; self.projectID = projectID; self.projectTitle = projectTitle; self.sites = sites
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, describe, model, yearFrom, other, priceFrom, priceTo, newPrice, projectID, projectTitle, sites }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, describe, model, yearFrom, other, priceFrom, priceTo, newPrice, projectID, projectTitle, sites, ownWords, ownWordsFor, salesOut, salesIn }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -70,6 +77,7 @@ public struct Thing: Record, Sendable {
         priceFrom = try c.opt(.priceFrom); priceTo = try c.opt(.priceTo); newPrice = try c.opt(.newPrice)
         projectID = try c.opt(.projectID); projectTitle = try c.get(.projectTitle, "")
         sites = try c.get(.sites, Site.builtIn.map(\.id))
+        ownWords = try c.get(.ownWords, ""); ownWordsFor = try c.get(.ownWordsFor, ""); salesOut = try c.get(.salesOut, []); salesIn = try c.get(.salesIn, [])
         extra = try d.extra(besides: CodingKeys.self)
     }
     public func encode(to e: Encoder) throws {
@@ -78,6 +86,7 @@ public struct Thing: Record, Sendable {
         try c.encodeIfPresent(yearFrom, forKey: .yearFrom); try c.encode(other, forKey: .other)
         try c.encodeIfPresent(priceFrom, forKey: .priceFrom); try c.encodeIfPresent(priceTo, forKey: .priceTo); try c.encodeIfPresent(newPrice, forKey: .newPrice)
         try c.encodeIfPresent(projectID, forKey: .projectID); try c.encode(projectTitle, forKey: .projectTitle); try c.encode(sites, forKey: .sites)
+        try c.encode(ownWords, forKey: .ownWords); try c.encode(ownWordsFor, forKey: .ownWordsFor); try c.encode(salesOut, forKey: .salesOut); try c.encode(salesIn, forKey: .salesIn)
         try e.write(extra)
     }
     /// A short name for menus and headings: the model, else the first words of the description.
@@ -101,11 +110,14 @@ public struct Thing: Record, Sendable {
 
 /// What is known about who sells. Tradera's results get theirs from Tradera; for a find he says it.
 public enum SellerKind: String, CaseIterable, Identifiable, Sendable {
-    case unknown, rated, new, shop
+    case unknown, rated, unrated, new, shop
+    /// What he can answer; `unknown` means he has not answered yet.
+    public static let answers: [SellerKind] = [.rated, .unrated, .new, .shop]
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .unknown: "No rating shown"
+        case .unknown: "Not answered"
+        case .unrated: "No rating shown"
         case .rated: "Good ratings"
         case .new: "New on the site"
         case .shop: "A shop"
@@ -130,13 +142,21 @@ public struct Find: Record, Sendable {
     public var seller: String
     public var wantsPaymentFirst: Bool
     public var canMeet: Bool
+    /// The ad's own words, as he pasted them.
+    public var text = ""
+    /// A `Payment` raw value. "Swish first" also stands in `wantsPaymentFirst`, the only one 0.2 knows.
+    public var pay = ""
+    /// He said no to "Can you see it first?".
+    public var cannotMeet = false
+    /// What a shop shows; nil = not answered.
+    public var shopNumber: Bool?, shopAddress: Bool?, shopCard: Bool?
 
     public init(id: String = newID("find"), thingID: String, title: String = "", price: Int? = nil, link: String = "", site: String = Site.blocket.id,
                 seller: SellerKind = .unknown, wantsPaymentFirst: Bool = false, canMeet: Bool = false, now: Date = .stamp) {
         self.id = id; meta = Meta(now: now); self.thingID = thingID; self.title = title; self.price = price; self.link = link; self.site = site
         self.seller = seller.rawValue; self.wantsPaymentFirst = wantsPaymentFirst; self.canMeet = canMeet
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, thingID, title, price, link, site, seller, wantsPaymentFirst, canMeet }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, thingID, title, price, link, site, seller, wantsPaymentFirst, canMeet, text, pay, cannotMeet, shopNumber, shopAddress, shopCard }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
@@ -145,6 +165,8 @@ public struct Find: Record, Sendable {
         title = try c.get(.title, ""); price = try c.opt(.price); link = try c.get(.link, ""); site = try c.get(.site, "")
         seller = try c.get(.seller, SellerKind.unknown.rawValue)
         wantsPaymentFirst = try c.get(.wantsPaymentFirst, false); canMeet = try c.get(.canMeet, false)
+        text = try c.get(.text, ""); pay = try c.get(.pay, ""); cannotMeet = try c.get(.cannotMeet, false)
+        shopNumber = try c.opt(.shopNumber); shopAddress = try c.opt(.shopAddress); shopCard = try c.opt(.shopCard)
         extra = try d.extra(besides: CodingKeys.self)
     }
     public func encode(to e: Encoder) throws {
@@ -152,6 +174,8 @@ public struct Find: Record, Sendable {
         try c.encode(id, forKey: .id); try c.encode(meta, forKey: .meta); try c.encode(thingID, forKey: .thingID); try c.encode(title, forKey: .title)
         try c.encodeIfPresent(price, forKey: .price); try c.encode(link, forKey: .link); try c.encode(site, forKey: .site); try c.encode(seller, forKey: .seller)
         try c.encode(wantsPaymentFirst, forKey: .wantsPaymentFirst); try c.encode(canMeet, forKey: .canMeet)
+        try c.encode(text, forKey: .text); try c.encode(pay, forKey: .pay); try c.encode(cannotMeet, forKey: .cannotMeet)
+        try c.encodeIfPresent(shopNumber, forKey: .shopNumber); try c.encodeIfPresent(shopAddress, forKey: .shopAddress); try c.encodeIfPresent(shopCard, forKey: .shopCard)
         try e.write(extra)
     }
     /// Takes in what he pasted. Another ad's link means another ad: nothing of the one before stays.
@@ -159,11 +183,13 @@ public struct Find: Record, Sendable {
         if let l = r.link {
             if !link.trimmed.isEmpty, Web.url(link)?.absoluteString != Web.url(l)?.absoluteString {
                 title = ""; price = nil; seller = SellerKind.unknown.rawValue; wantsPaymentFirst = false; canMeet = false
+                text = ""; pay = ""; cannotMeet = false; shopNumber = nil; shopAddress = nil; shopCard = nil
             }
             link = l; site = sites.site(ofLink: l)?.id ?? Site.other
         }
         if let p = r.price { price = p }
         if let t = r.title { title = t }
+        if let t = r.text { text = t }
     }
     public var knownSeller: SellerKind { SellerKind(rawValue: seller) ?? .unknown }
 }
@@ -252,7 +278,7 @@ public extension String {
 
 public struct ReuseData: Codable, Equatable, Sendable {
     /// Raised by one whenever a stored field is added.
-    public static let currentFormat = 1
+    public static let currentFormat = 2
     /// The oldest format whose meaning this version still writes.
     public static let leastFormat = 1
     public var format: Int
@@ -264,15 +290,18 @@ public struct ReuseData: Codable, Equatable, Sendable {
     public var finds: [Find]
     /// Only the sites he added; the four built-in ones are part of the app.
     public var sites: [Site]
+    /// What he said about single ads (since 0.3).
+    public var marks: [Mark]
     /// Entries this version cannot read, kept exactly as they are.
     public var unreadableThings: [JSONValue] = []
     public var unreadableFinds: [JSONValue] = []
     public var unreadableSites: [JSONValue] = []
+    public var unreadableMarks: [JSONValue] = []
 
-    public init(things: [Thing] = [], finds: [Find] = [], sites: [Site] = []) {
-        format = ReuseData.currentFormat; self.things = things; self.finds = finds; self.sites = sites
+    public init(things: [Thing] = [], finds: [Find] = [], sites: [Site] = [], marks: [Mark] = []) {
+        format = ReuseData.currentFormat; least = ReuseData.leastFormat; self.things = things; self.finds = finds; self.sites = sites; self.marks = marks
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case format, least, things, finds, sites }
+    enum CodingKeys: String, CodingKey, CaseIterable { case format, least, things, finds, sites, marks }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         format = try c.get(.format, 1); least = try c.opt(.least)
@@ -280,6 +309,8 @@ public struct ReuseData: Codable, Equatable, Sendable {
         let t: (items: [Thing], unreadable: [JSONValue]) = try c.lossy(.things)
         let f: (items: [Find], unreadable: [JSONValue]) = try c.lossy(.finds)
         let s: (items: [Site], unreadable: [JSONValue]) = try c.lossy(.sites)
+        let m: (items: [Mark], unreadable: [JSONValue]) = try c.lossy(.marks)
+        marks = m.items; unreadableMarks = m.unreadable
         things = t.items; unreadableThings = t.unreadable
         finds = f.items; unreadableFinds = f.unreadable
         sites = s.items; unreadableSites = s.unreadable
@@ -294,6 +325,8 @@ public struct ReuseData: Codable, Equatable, Sendable {
         for x in finds { try f.encode(x) }; for x in unreadableFinds { try f.encode(x) }
         var s = c.nestedUnkeyedContainer(forKey: .sites)
         for x in sites { try s.encode(x) }; for x in unreadableSites { try s.encode(x) }
+        var m = c.nestedUnkeyedContainer(forKey: .marks)
+        for x in marks { try m.encode(x) }; for x in unreadableMarks { try m.encode(x) }
     }
 
     /// A file only a newer version understands: this version shows it but never writes over it. A newer file that says
@@ -309,6 +342,10 @@ public struct ReuseData: Codable, Equatable, Sendable {
     /// The newest first.
     public func finds(of thingID: String) -> [Find] {
         finds.filter { !$0.isRemoved && $0.thingID == thingID }.sorted { ($0.meta.createdAt, $0.id) > ($1.meta.createdAt, $1.id) }
+    }
+    /// What he said about the ads of an item, by the ad.
+    public func marks(of thingID: String) -> [String: Mark] {
+        Dictionary(marks.filter { !$0.isRemoved && $0.thingID == thingID }.map { ($0.ad, $0) }, uniquingKeysWith: { a, _ in a })
     }
     /// The built-in sites, then his own in the order he added them.
     public var allSites: [Site] { Site.builtIn + sites.filter { !$0.isRemoved }.sorted { ($0.meta.createdAt, $0.id) < ($1.meta.createdAt, $1.id) } }
@@ -340,7 +377,7 @@ public struct ReuseData: Codable, Equatable, Sendable {
         return kept.isEmpty ? Site.builtIn.map(\.id) : kept
     }
 
-    /// Two copies of the file become one: the newest change of each record wins.
+    /// Two copies of the file become one: of each record the newest change of every field stays.
     public static func merged(_ a: ReuseData, _ b: ReuseData) -> ReuseData {
         var out = a
         out.format = max(a.format, b.format)
@@ -349,9 +386,11 @@ public struct ReuseData: Codable, Equatable, Sendable {
         out.things = mergeRecords(a.things, b.things)
         out.finds = mergeRecords(a.finds, b.finds)
         out.sites = mergeRecords(a.sites, b.sites)
+        out.marks = mergeRecords(a.marks, b.marks)
         out.unreadableThings = keepOnce(a.unreadableThings + b.unreadableThings)
         out.unreadableFinds = keepOnce(a.unreadableFinds + b.unreadableFinds)
         out.unreadableSites = keepOnce(a.unreadableSites + b.unreadableSites)
+        out.unreadableMarks = keepOnce(a.unreadableMarks + b.unreadableMarks)
         return out
     }
     private static func keepOnce(_ list: [JSONValue]) -> [JSONValue] {

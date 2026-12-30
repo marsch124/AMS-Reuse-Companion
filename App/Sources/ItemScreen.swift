@@ -14,10 +14,12 @@ struct ItemScreen: View {
     @EnvironmentObject private var market: Market
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.openURL) private var openURL
-    enum Spot: Int, CaseIterable { case describe, model, from, to, year, wishes, new }
+    /// In the order they stand on the page.
+    enum Spot: Int, CaseIterable { case describe, from, to, model, year, wishes, new }
     @FocusState private var spot: Spot?
     @State private var filling = false
     @State private var fillNote: String?
+    @State private var more = LaunchArg.has("-more")
 
     private var thing: Thing { desk.thing(store) }
     private func text(_ path: WritableKeyPath<Thing, String>) -> Binding<String> {
@@ -41,9 +43,6 @@ struct ItemScreen: View {
                     }
                     if let fillNote { Text(fillNote).font(.footnote).foregroundStyle(.secondary) }
                 }
-                Field(name: "Model", symbol: "barcode", colour: Theme.services) {
-                    TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).submitLabel(.search).onSubmit { desk.search(store, market) }.focused($spot, equals: .model).accessibilityIdentifier("item-model")
-                }
                 Field(name: "Price from – to", symbol: "banknote.fill", colour: Theme.results) {
                     HStack(spacing: 8) {
                         NumberField(name: "Price from", prompt: "Any", value: number(\.priceFrom)).focused($spot, equals: .from).accessibilityIdentifier("item-from")
@@ -51,6 +50,39 @@ struct ItemScreen: View {
                         NumberField(name: "Price to", prompt: "Any", value: number(\.priceTo)).focused($spot, equals: .to).accessibilityIdentifier("item-to")
                         Text("kr").foregroundStyle(.secondary)
                     }
+                }
+                if !Search.words(thing).isEmpty { searchWords }
+                }
+                .listRowBackground(Theme.card)
+            } footer: {
+                #if os(macOS)
+                // A Mac form puts a box around every part of its own: the button stands in this part's footer instead.
+                searchButton
+                #endif
+            }
+            #if os(iOS)
+            // Right under the item: always in the same place, and nothing floats over what he typed.
+            Section {
+                searchButton.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
+            #endif
+            Section {
+                Group {
+                Button { withAnimation { more.toggle() } } label: {
+                    HStack(spacing: 10) {
+                        IconBadge(symbol: "slider.horizontal.3", colour: Theme.item, size: 34)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("More details")
+                            Text(more ? "Model, year, wishes" : summary).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).rotationEffect(.degrees(more ? 90 : 0))
+                    }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).tightRow().accessibilityElement(children: .combine).accessibilityValue(more ? "Open" : "Closed").accessibilityIdentifier("item-more")
+                if more {
+                Field(name: "Model", symbol: "barcode", colour: Theme.services) {
+                    TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).submitLabel(.search).onSubmit { desk.search(store, market) }.focused($spot, equals: .model).accessibilityIdentifier("item-model")
                 }
                 Field(name: "Year, this or newer", symbol: "calendar", colour: Color(hex: Paint.rose)) {
                     NumberField(name: "Year, this or newer", prompt: "Any", value: number(\.yearFrom), isYear: true).focused($spot, equals: .year).accessibilityIdentifier("item-year")
@@ -70,25 +102,9 @@ struct ItemScreen: View {
                     }.accessibilityIdentifier("item-project") }
                 }
                 }
-                .listRowBackground(Theme.card)
-            } footer: {
-                let words = Search.words(thing)
-                #if os(macOS)
-                // A Mac form puts a box around every part of its own: the button stands in this part's footer instead.
-                VStack(alignment: .leading, spacing: 10) {
-                    if !words.isEmpty { Text("Searches for “\(words)”").accessibilityIdentifier("item-words") }
-                    searchButton
                 }
-                #else
-                if !words.isEmpty { Text("Searches for “\(words)”").accessibilityIdentifier("item-words") }
-                #endif
+                .listRowBackground(Theme.card)
             }
-            #if os(iOS)
-            // Right under the item: always in the same place, and nothing floats over what he typed.
-            Section {
-                searchButton.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            }
-            #endif
             if withServices { ServiceRows() }
         }
         .formStyle(.grouped)
@@ -107,6 +123,7 @@ struct ItemScreen: View {
         #endif
         .inlineTitle()
         #if os(iOS)
+        .listSectionSpacing(12)
         .scrollDismissesKeyboard(.interactively)
         #endif
         .toolbar {
@@ -131,7 +148,42 @@ struct ItemScreen: View {
         .screenID("item-screen")
     }
 
-    private func move(_ step: Int) { if let s = spot { spot = Spot(rawValue: s.rawValue + step) } }
+    private func move(_ step: Int) {
+        guard let s = spot, let to = Spot(rawValue: s.rawValue + step) else { return }
+        // The next field lies under "More details": it opens first.
+        if to.rawValue >= Spot.model.rawValue, !more { more = true; Task { try? await Task.sleep(for: .milliseconds(150)); spot = to } } else { spot = to }
+    }
+    /// What stands under "More details", in one line.
+    private var summary: String {
+        let t = thing
+        let parts = [t.model.trimmed, t.yearFrom.map { "from \($0)" } ?? "", t.other.trimmed, t.newPrice.map { "new \(Money.text($0))" } ?? "", paragon.state == .ready ? paragon.title(of: t) ?? "" : ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? "Model, year, wishes, price when new" : parts.joined(separator: ", ")
+    }
+    /// The words that are searched, each a tile he can take away; a Swedish word is offered.
+    private var searchWords: some View {
+        let words = Search.words(thing).split(separator: " ").map(String.init), plain = Search.plainWords(thing), lower = Set(words.map { $0.lowercased() })
+        return Field(name: "Searches for", symbol: "magnifyingglass", colour: Theme.services) {
+            Flow(spacing: 6) {
+                ForEach(Array(words.enumerated()), id: \.offset) { i, w in
+                    if words.count > 1 {
+                        Button { own(words.enumerated().filter { $0.offset != i }.map(\.element), for: plain) } label: { HStack(spacing: 5) { Text(w); Image(systemName: "xmark").font(.caption.weight(.bold)) } }
+                            .buttonStyle(SoftButton(colour: Theme.services)).accessibilityLabel("Leave out \(w)").accessibilityIdentifier("word-\(w)")
+                    } else { Text(w).font(.body.weight(.medium)).padding(.vertical, 5).accessibilityIdentifier("word-\(w)") }
+                }
+                ForEach(Array(words.enumerated()), id: \.offset) { i, w in
+                    if let sv = Search.swedishWord(for: w), !lower.contains(sv) {
+                        Button { var out = words; out[i] = sv; own(out, for: plain) } label: { HStack(spacing: 5) { Image(systemName: "character.bubble.fill"); Text("\(w) → \(sv)") } }
+                            .buttonStyle(SoftButton(colour: Color(hex: Paint.pink))).accessibilityLabel("Search in Swedish: \(sv)").accessibilityIdentifier("swedish-\(w)")
+                    }
+                }
+                if Search.isOwn(thing) {
+                    Button { desk.edit(store) { $0.ownWords = ""; $0.ownWordsFor = "" } } label: { Label("As you typed it", systemImage: "arrow.uturn.backward") }.buttonStyle(SoftButton(colour: Theme.new)).accessibilityIdentifier("words-reset")
+                }
+            }.padding(.top, 2)
+        }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("item-words")
+    }
+    private func own(_ words: [String], for plain: String) { let w = words.joined(separator: " "); desk.edit(store) { $0.ownWords = w; $0.ownWordsFor = plain } }
     private var searchButton: some View {
         Button { spot = nil; desk.search(store, market) } label: {
             HStack(spacing: 8) { Image(systemName: "magnifyingglass"); Text("Search") }.foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 5)
@@ -152,24 +204,35 @@ struct ItemScreen: View {
     }
     private var lookUp: URL? { Site(name: "Prisjakt", address: "https://www.prisjakt.nu/search?query={words}").search(Search.words(thing)) }
 
+    /// The price and the year are read by plain rules on every device; model and wishes need Apple Intelligence.
     private var canFill: Bool {
-        Describer.isAvailable && thing.describe.trimmed.count >= 12 && (thing.model.trimmed.isEmpty || thing.yearFrom == nil || thing.other.trimmed.isEmpty)
+        let t = thing
+        guard t.describe.trimmed.count >= 6 else { return false }
+        let told = Told.read(t.describe)
+        if t.priceFrom == nil, t.priceTo == nil, told.from != nil || told.to != nil { return true }
+        if t.yearFrom == nil, told.year != nil { return true }
+        return Describer.isAvailable && t.describe.trimmed.count >= 12 && (t.model.trimmed.isEmpty || t.other.trimmed.isEmpty)
     }
     /// Fills only fields that are still empty, and only for the item it was asked for.
     private func fill() {
-        let id = thing.id, words = thing.describe
-        filling = true; fillNote = nil
+        let id = thing.id, words = thing.describe, before = thing, told = Told.read(words)
+        fillNote = nil
+        desk.edit(store) { t in
+            if t.priceFrom == nil, t.priceTo == nil { t.priceFrom = told.from; t.priceTo = told.to }
+            if t.yearFrom == nil { t.yearFrom = told.year }
+        }
+        guard Describer.isAvailable else { return }
+        filling = true
         Task {
             let r = await Describer.read(words)
             filling = false
             guard thing.id == id else { return }
-            let before = thing
             if let r { desk.edit(store) { t in
                 if t.model.trimmed.isEmpty { t.model = r.model }
                 if t.yearFrom == nil { t.yearFrom = r.year }
                 if t.other.trimmed.isEmpty { t.other = r.wishes }
             } }
-            fillNote = r == nil ? "Your words could not be read just now. Try again." : thing == before ? "Nothing more was found in your words." : nil
+            fillNote = r == nil ? "The model and wishes could not be read just now. Try again." : thing == before ? "Nothing more was found in your words." : nil
         }
     }
 }
@@ -243,7 +306,39 @@ struct ServiceRows: View {
         #endif
     }
 
-    var body: some View {
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var textSize
+    var body: some View { if width == .compact { tiles } else { rows } }
+    /// The iPhone: every site a small tile. A tap switches it on or off.
+    private var tiles: some View {
+        let sites = store.data.allSites, own = sites.filter { !$0.isBuiltIn }, on = Set(desk.thing(store).sites)
+        return Section {
+            VStack(alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: textSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 8)], spacing: 8) {
+                    ForEach(sites) { site in
+                        Button { desk.edit(store) { t in if on.contains(site.id) { t.sites.removeAll { $0 == site.id } } else { t.sites.append(site.id) } } } label: { SiteSwitch(site: site, on: on.contains(site.id)) }
+                            .buttonStyle(.plain).accessibilityLabel(site.name).accessibilityValue(on.contains(site.id) ? "Searched" : "Not searched").accessibilityAddTraits(on.contains(site.id) ? .isSelected : []).accessibilityIdentifier("site-\(site.id)")
+                    }
+                }
+                Flow(spacing: 8) {
+                    if !market.hasKey {
+                        Button { desk.sheet = .key } label: { Label("Connect Tradera", systemImage: "key.fill") }.buttonStyle(SoftButton(colour: Theme.site("tradera"))).accessibilityIdentifier("site-connect")
+                    }
+                    Button { desk.sheet = .site(nil) } label: { Label("Add a site", systemImage: "plus") }.buttonStyle(SoftButton(colour: Theme.services)).accessibilityIdentifier("site-add")
+                    ForEach(own) { site in
+                        Button { desk.sheet = .site(site.id) } label: { Label("Edit \(site.name)", systemImage: "pencil") }.buttonStyle(SoftButton(colour: Theme.site(site.id)))
+                    }
+                }
+            }
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        } header: { PartHeading(text: "Where to look", symbol: "globe", colour: Theme.services) }
+    }
+    #else
+    var body: some View { rows }
+    #endif
+
+    private var rows: some View {
         Section {
             ForEach(store.data.allSites) { site in
                 HStack(spacing: 8) {
@@ -270,6 +365,25 @@ struct ServiceRows: View {
             }
             Button { desk.sheet = .site(nil) } label: { Label("Add a site", systemImage: "plus.circle.fill") }.tightRow().listRowBackground(card).accessibilityIdentifier("site-add")
         } header: { PartHeading(text: "Where to look", symbol: "globe", colour: Theme.services) }
+    }
+}
+
+/// A site that is searched or not: full colour with a tick, or grey.
+private struct SiteSwitch: View {
+    var site: Site
+    var on: Bool
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        HStack(spacing: 8) {
+            IconBadge(symbol: Paint.symbol(site: site.id), colour: on ? Theme.site(site.id) : .gray, size: 30)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(site.name).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(!on ? "Off" : site.isInApp ? "In the app" : "Opens the site").font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? Theme.ink(Theme.site(site.id), scheme) : .secondary)
+        }
+        .padding(8).background(on ? AnyShapeStyle(Theme.wash(Theme.site(site.id), scheme)) : AnyShapeStyle(Theme.card), in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
     }
 }
 

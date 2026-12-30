@@ -209,6 +209,24 @@ struct Spread<A: View, B: View>: View {
     }
 }
 
+/// Things next to each other, going on in the next line when the line is full.
+struct Flow: Layout {
+    var spacing: CGFloat = 8
+    private func place(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, at: [CGPoint]) {
+        var at: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, row: CGFloat = 0, widest: CGFloat = 0
+        for s in subviews {
+            let z = s.sizeThatFits(ProposedViewSize(width: width, height: nil))
+            if x > 0, x + z.width > width { x = 0; y += row + spacing; row = 0 }
+            at.append(CGPoint(x: x, y: y)); x += z.width + spacing; row = max(row, z.height); widest = max(widest, x - spacing)
+        }
+        return (CGSize(width: widest, height: y + row), at)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { place(proposal.width ?? .infinity, subviews).size }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (s, p) in zip(subviews, place(b.width, subviews).at) { s.place(at: CGPoint(x: b.minX + p.x, y: b.minY + p.y), proposal: ProposedViewSize(width: b.width, height: nil)) }
+    }
+}
+
 /// A notice inside the content: something to know or to do, with its button.
 struct Notice<Actions: View>: View {
     var symbol: String
