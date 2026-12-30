@@ -6,6 +6,8 @@ struct ResultsScreen: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var market: Market
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var big: Bool { textSize.isAccessibilitySize }
     @AppStorage("sortOrder") private var order = HitOrder.risk
     @State private var hits: [Hit] = []
     @State private var removing: String?
@@ -64,12 +66,12 @@ struct ResultsScreen: View {
 
     @ViewBuilder private func prices(_ thing: Thing, _ found: Found?, _ busy: Bool) -> some View {
         let usual = found?.usual
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 320), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
+        LazyVGrid(columns: big ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150, maximum: 320), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
             Button { desk.sheet = .sold } label: {
                 PriceTile(name: "Usually sold for", symbol: "chart.bar.fill", colour: Theme.results, price: usual?.price,
                           line: usual.map { count($0.sales, "sale") + " in 4 months" } ?? (found == nil ? "Shown after a search" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say"), opens: !(found?.sold.isEmpty ?? true))
             }
-            .buttonStyle(.plain).disabled(found?.sold.isEmpty ?? true).accessibilityIdentifier("tile-usual")
+            .buttonStyle(.plain).allowsHitTesting(!(found?.sold.isEmpty ?? true)).accessibilityIdentifier("tile-usual")
             PriceTile(name: "Price when new", symbol: "sparkles", colour: Theme.new, price: thing.newPrice, line: thing.newPrice == nil ? "Type it under Item" : nil, opens: false).accessibilityIdentifier("tile-new")
         }
     }
@@ -80,13 +82,13 @@ struct ResultsScreen: View {
         let sites = store.data.allSites.filter { !$0.isInApp && thing.sites.contains($0.id) }
         let words = Search.words(thing)
         VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            Spread {
                 PartHeading(text: "Other sites", symbol: "globe", colour: Theme.services)
-                Spacer(minLength: 8)
+            } second: {
                 Button { desk.addFind(store) } label: { Label("Add a find", systemImage: "plus") }.buttonStyle(SoftButton(colour: Theme.item)).help("Bring an ad from another site into this list").accessibilityIdentifier("find-add")
             }
             if !sites.isEmpty, !words.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 8) {
+                LazyVGrid(columns: big ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 150), spacing: 8)], alignment: .leading, spacing: 8) {
                     ForEach(sites) { site in
                         if let url = site.search(words) {
                             Link(destination: url) {
@@ -131,10 +133,12 @@ struct ResultsScreen: View {
 
     @ViewBuilder private func list(_ thing: Thing, _ found: Found?, _ busy: Bool) -> some View {
         if !hits.isEmpty {
-            HStack {
-                PartHeading(text: count(hits.count, "result"), symbol: "tag.fill", colour: Theme.results).accessibilityIdentifier("results-count")
-                if busy { ProgressView().controlSize(.small) }
-                Spacer(minLength: 8)
+            Spread {
+                HStack {
+                    PartHeading(text: count(hits.count, "result"), symbol: "tag.fill", colour: Theme.results).accessibilityIdentifier("results-count")
+                    if busy { ProgressView().controlSize(.small) }
+                }
+            } second: {
                 Picker("Sort", selection: $order) { ForEach(HitOrder.allCases) { Text($0.title).tag($0) } }
                     .pickerStyle(.menu).labelsHidden().fixedSize().accessibilityIdentifier("results-sort")
             }
@@ -180,12 +184,14 @@ struct HitCard: View {
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var big: Bool { textSize.isAccessibilitySize }
 
     private var siteName: String { store.data.site(hit.siteID)?.name ?? "Another site" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
+            (big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))) {
                 picture
                 VStack(alignment: .leading, spacing: 2) {
                     Text(hit.title).font(.headline).lineLimit(2)
@@ -199,12 +205,12 @@ struct HitCard: View {
                     if hit.bid != nil, let e = hit.ends { Text("Ends \(e.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))").font(.subheadline).foregroundStyle(.secondary) }
                     Text([siteName, hit.seller].filter { !$0.isEmpty }.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !hit.has.isEmpty { Label("Has \(hit.has.joined(separator: ", "))", systemImage: "star.fill").font(.subheadline).foregroundStyle(Theme.ink(Color(hex: Paint.pink), scheme)) }
             if let y = hit.olderYear { Label("From \(String(y)), older than you want", systemImage: "calendar").font(.subheadline).foregroundStyle(Theme.ink(Color(hex: Paint.orange), scheme)) }
             risk
-            HStack(spacing: 8) {
+            (big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if let url = Web.url(hit.link) {
                     Link(destination: url) { Label("Open", systemImage: "arrow.up.right.square") }.buttonStyle(SoftButton(colour: Theme.site(hit.siteID))).accessibilityIdentifier("hit-open-\(hit.id)")
                 }

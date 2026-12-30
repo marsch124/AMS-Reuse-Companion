@@ -110,6 +110,18 @@ struct Field<Content: View>: View {
     }
 }
 
+/// Two things on one line; under each other when the text is so large that they would be cut.
+struct Spread<A: View, B: View>: View {
+    @ViewBuilder var first: A
+    @ViewBuilder var second: B
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { first; Spacer(minLength: 8); second }
+            VStack(alignment: .leading, spacing: 6) { first; second }
+        }
+    }
+}
+
 /// A notice inside the content: something to know or to do, with its button.
 struct Notice<Actions: View>: View {
     var symbol: String

@@ -67,7 +67,7 @@ struct FindSheet: View {
                 Toggle("You can meet and test it", isOn: $find.canMeet).accessibilityIdentifier("find-meet")
             } header: { PartHeading(text: "What the ad says", symbol: "shield.lefthalf.filled", colour: Color(hex: Paint.amber)) } footer: { Text("This decides the risk.") }
             if findID != nil {
-                Section { Button("Remove this find", systemImage: "trash", role: .destructive) { askRemove = true }.accessibilityIdentifier("find-remove") }
+                Section { Button("Remove this find", systemImage: "trash", role: .destructive) { askRemove = true }.tint(Theme.warn).foregroundStyle(Theme.warn).accessibilityIdentifier("find-remove") }
             }
         }
         .onAppear {
@@ -238,7 +238,7 @@ struct KeySheet: View {
                     if let problem { Text(problem).foregroundStyle(Theme.warn).accessibilityIdentifier("key-problem") }
                     else { Text("Kept in your keychain, never in the app's file.") }
                 }
-                if market.hasKey { Section { Button("Remove the key", systemImage: "trash", role: .destructive) { askRemove = true } } }
+                if market.hasKey { Section { Button("Remove the key", systemImage: "trash", role: .destructive) { askRemove = true }.tint(Theme.warn).foregroundStyle(Theme.warn) } }
             }
             .formStyle(.grouped).navigationTitle("Connect Tradera").inlineTitle()
             .toolbar {
