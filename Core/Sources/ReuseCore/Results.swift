@@ -156,8 +156,8 @@ public enum Results {
         /// A fixed price first, then bids (they still rise), then ads without a price.
         func kind(_ h: Hit) -> Int { h.price != nil ? 0 : h.bid != nil ? 1 : 2 }
         func last(_ h: Hit) -> Int { h.fault == nil ? 0 : 1 }
-        /// What he follows stands on top, what is gone at the foot.
-        func place(_ h: Hit) -> Int { h.stand == .gone || h.hasEnded ? 2 : h.isKept ? 0 : 1 }
+        /// What he follows stands on top, then what waits for his answers, and what is gone at the foot.
+        func place(_ h: Hit) -> Int { h.stand == .gone || h.hasEnded ? 3 : h.isKept ? 0 : h.isAsking ? 1 : 2 }
         return out.sorted { a, b in
             if place(a) != place(b) { return place(a) < place(b) }
             if order != .ending, last(a) != last(b) { return last(a) < last(b) }

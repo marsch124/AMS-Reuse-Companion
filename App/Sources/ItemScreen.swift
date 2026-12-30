@@ -45,9 +45,9 @@ struct ItemScreen: View {
                 }
                 Field(name: "Price from – to", symbol: "banknote.fill", colour: Theme.results) {
                     HStack(spacing: 8) {
-                        NumberField(name: "Price from", prompt: "Any", value: number(\.priceFrom)).focused($spot, equals: .from).accessibilityIdentifier("item-from")
+                        NumberField(name: "Price from", prompt: "Any", value: number(\.priceFrom)).id("priceFrom-\(thing.id)").focused($spot, equals: .from).accessibilityIdentifier("item-from")
                         Text("–").foregroundStyle(.secondary)
-                        NumberField(name: "Price to", prompt: "Any", value: number(\.priceTo)).focused($spot, equals: .to).accessibilityIdentifier("item-to")
+                        NumberField(name: "Price to", prompt: "Any", value: number(\.priceTo)).id("priceTo-\(thing.id)").focused($spot, equals: .to).accessibilityIdentifier("item-to")
                         Text("kr").foregroundStyle(.secondary)
                     }
                 }
@@ -85,7 +85,7 @@ struct ItemScreen: View {
                     TextField("Model", text: text(\.model), prompt: Text("For example MacBook Air M3")).submitLabel(.search).onSubmit { desk.search(store, market) }.focused($spot, equals: .model).accessibilityIdentifier("item-model")
                 }
                 Field(name: "Year, this or newer", symbol: "calendar", colour: Color(hex: Paint.rose)) {
-                    NumberField(name: "Year, this or newer", prompt: "Any", value: number(\.yearFrom), isYear: true).focused($spot, equals: .year).accessibilityIdentifier("item-year")
+                    NumberField(name: "Year, this or newer", prompt: "Any", value: number(\.yearFrom), isYear: true).id("yearFrom-\(thing.id)").focused($spot, equals: .year).accessibilityIdentifier("item-year")
                 }
                 Field(name: "Wishes", symbol: "star.fill", colour: Color(hex: Paint.pink)) {
                     TextField("Wishes", text: text(\.other), prompt: Text("For example 16 GB, Swedish keyboard"), axis: .vertical).lineLimit(1...4).focused($spot, equals: .wishes).accessibilityIdentifier("item-other")
@@ -192,7 +192,7 @@ struct ItemScreen: View {
     }
     private var newPrice: some View {
         HStack(spacing: 8) {
-            NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).focused($spot, equals: .new).accessibilityIdentifier("item-new")
+            NumberField(name: "Price when new", prompt: "Not known", value: number(\.newPrice)).id("newPrice-\(thing.id)").focused($spot, equals: .new).accessibilityIdentifier("item-new")
             if thing.newPrice != nil { Text("kr").foregroundStyle(.secondary) }
         }
     }
@@ -255,7 +255,14 @@ struct NumberField: View {
         TextField(name, text: $typed, prompt: Text(typed.isEmpty ? prompt : "")).numberPad().focused($focused).monospacedDigit().fixedSize().frame(minWidth: 40, alignment: .leading)
             .onAppear { typed = shown(value) }
             .onChange(of: typed) { _, new in if focused, read(new) != value { value = read(new) } }
-            .onChange(of: value) { _, new in if !focused || read(typed) != new { typed = shown(new) } }
+            // While he types, only the field decides: field and store would correct each other for ever ("9", "90", "9").
+            .onChange(of: value) { _, new in if !focused { typed = shown(new) } }
+            // A value from elsewhere (Paste, another device) shows once both stand still.
+            .task(id: value) {
+                let before = typed
+                guard focused, (try? await Task.sleep(for: .milliseconds(500))) != nil, focused, typed == before, read(typed) != value else { return }
+                typed = shown(value)
+            }
             .onChange(of: focused) { _, on in if !on { typed = shown(value) } }
     }
 }

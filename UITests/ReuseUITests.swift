@@ -35,10 +35,10 @@ final class ReuseUITests: XCTestCase {
         el(app, "find-save").tap()
         XCTAssertTrue(el(app, "results-count").waitForExistence(timeout: 10))
         XCTAssertTrue(el(app, "results-count").label.contains("3 results"), el(app, "results-count").label)
-        // Three questions, one tap each; then the ad has its risk.
+        // Its questions, one tap each; then the ad has its risk.
         for answer in ["Good ratings", "When we meet"] {
             let b = app.buttons["\(answer), Lamp from a neighbour"]
-            XCTAssertTrue(b.waitForExistence(timeout: 10), answer); reach(b, app).tap()
+            XCTAssertTrue(reach(b, app).waitForExistence(timeout: 5), answer); b.tap()
         }
         XCTAssertFalse(app.buttons["1 answer missing"].waitForExistence(timeout: 2))
         #if os(macOS)
