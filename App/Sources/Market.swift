@@ -56,6 +56,9 @@ struct Found: Codable, Equatable {
 final class Market: ObservableObject {
     @Published private(set) var found: [String: Found] = [:]
     @Published private(set) var busy: Set<String> = []
+    /// The ads stand there already; the sold prices or the sellers' records are still being read.
+    @Published private(set) var readingSold: Set<String> = []
+    @Published private(set) var readingRatings: [String: Int] = [:]
     @Published private(set) var problem: [String: String] = [:]
     @Published private(set) var hasKey = false
     private var key: TraderaAPI.Key?
@@ -82,7 +85,7 @@ final class Market: ObservableObject {
         problem = [:]
         if new == nil {
             for id in turn.keys { turn[id, default: 0] += 1 }
-            found = [:]; busy = []
+            found = [:]; busy = []; readingSold = []; readingRatings = [:]
             if !isTest { try? FileManager.default.removeItem(at: folder) }
         }
         return true
@@ -112,7 +115,7 @@ final class Market: ObservableObject {
     }
     func forget(_ id: String) {
         turn[id, default: 0] += 1
-        found[id] = nil; busy.remove(id); problem[id] = nil
+        found[id] = nil; busy.remove(id); problem[id] = nil; readingSold.remove(id); readingRatings[id] = nil
         if !isTest { try? FileManager.default.removeItem(at: folder.appendingPathComponent(id + ".json")) }
     }
 
@@ -127,19 +130,26 @@ final class Market: ObservableObject {
             found[id] = Market.sample(words: words, from: from, to: to); return
         }
         guard let key else { return }
-        busy.insert(id)
+        busy.insert(id); readingSold.remove(id); readingRatings[id] = nil
         Task {
             async let sold = soldItems(words, key)
             do {
                 let page = try TraderaAPI.readSearch(await ask(TraderaAPI.search(words: words, from: from, to: to, key: key)))
-                let s = await sold
                 guard turn[id] == mine else { return }
+                // The ads show at once. Until the sold prices are in they count as missing, also after a restart.
                 found[id] = Found(words: words, from: from, to: to, at: Date(), listings: page.listings, total: page.total, pages: page.pages,
-                                  sold: s?.items ?? [], soldMissing: s == nil, ratings: found[id]?.ratings ?? [:], soldDays: s?.days ?? 119)
-                busy.remove(id)
+                                  sold: [], soldMissing: true, ratings: found[id]?.ratings ?? [:])
+                busy.remove(id); readingSold.insert(id)
                 keep(id)
                 // Asked again at every search: a seller may have got bad ratings since the last one.
-                await fetchRatings(id, mine: mine, key: key, again: true)
+                async let ratings: Void = fetchRatings(id, mine: mine, key: key, again: true)
+                let s = await sold
+                if turn[id] == mine {
+                    if let s { found[id]?.sold = s.items; found[id]?.soldDays = s.days; found[id]?.soldMissing = false }
+                    readingSold.remove(id)
+                    keep(id)
+                }
+                await ratings
             } catch {
                 _ = await sold
                 guard turn[id] == mine else { return }
@@ -178,7 +188,8 @@ final class Market: ObservableObject {
         guard TraderaAPI.soldWordsFit(words) else { return ([], 119) }
         for days in TraderaAPI.soldPeriods {
             var all: [SoldItem] = [], cursor: String?
-            for _ in 0..<3 {
+            // A full first page of a longer period means too many to read: straight on to the shorter one.
+            for _ in 0..<(days == TraderaAPI.soldPeriods.last ? 3 : 1) {
                 guard let r = TraderaAPI.sold(words: words, days: days, cursor: cursor, key: key), let d = try? await ask(r), let part = try? TraderaAPI.readSold(d) else { return nil }
                 all += part.items
                 cursor = part.next.flatMap { $0.isEmpty ? nil : $0 }
@@ -194,6 +205,8 @@ final class Market: ObservableObject {
         guard let f = found[id] else { return }
         var left = Array(Set(f.listings.map(\.sellerID)).filter { $0 > 0 && (again || f.ratings[$0] == nil) }.prefix(100))
         var got: [Int: SellerRecord] = [:]
+        guard !left.isEmpty else { return }
+        readingRatings[id, default: 0] += 1
         while !left.isEmpty, turn[id] == mine {
             let batch = left.prefix(5); left.removeFirst(batch.count)
             await withTaskGroup(of: (Int, SellerRecord?).self) { group in
@@ -202,7 +215,9 @@ final class Market: ObservableObject {
             }
         }
         // Shown in one go, so the list does not jump about while he reads it.
-        guard turn[id] == mine, !got.isEmpty else { return }
+        guard turn[id] == mine else { return }
+        readingRatings[id, default: 1] -= 1
+        guard !got.isEmpty else { return }
         found[id]?.ratings.merge(got) { $1 }
         keep(id)
     }

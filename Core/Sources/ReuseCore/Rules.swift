@@ -14,31 +14,56 @@ public enum Search {
     public static func wishes(_ t: Thing) -> [String] {
         t.other.split { $0 == "," || $0 == ";" || $0.isNewline }.map { String($0).trimmed }.filter { !$0.isEmpty }
     }
-    /// The wishes an ad's own words fulfil ("16GB" counts as "16 GB").
+    /// The wishes an ad's own words fulfil ("16GB" counts as "16 GB"). A star is only given when the ad says it plainly:
+    /// whole words, next to each other, and not "utan", "ingen" or "saknas" beside them. Better a star missed than a wrong one.
     public static func fulfilled(_ wishes: [String], by text: String) -> [String] {
-        let hay = squeezed(text)
-        return wishes.filter { w in
-            let n = squeezed(w)
-            guard !n.isEmpty else { return false }
-            if hay.contains(n) { return true }
-            // The ads are in Swedish: a wish typed in English is looked for in Swedish too.
-            let words = w.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
-            guard words.contains(where: { swedish[$0] != nil }), !words.contains(where: ["no", "not", "without"].contains) else { return false }
-            return words.allSatisfy { word in hay.contains(squeezed(word)) || (swedish[word] ?? []).contains { hay.contains(squeezed($0)) } }
+        let sentences = text.replacingOccurrences(of: #"[.!?]\s+|[\n\r;]+"#, with: "\n", options: .regularExpression).split(separator: "\n").map { tokens(String($0)) }
+        return wishes.filter { wish in
+            let want = tokens(wish)
+            return !want.isEmpty && sentences.contains { says(want, in: $0) }
         }
     }
-    private static let swedish: [String: [String]] = [
-        "swedish": ["svensk"], "keyboard": ["tangentbord"], "charger": ["laddare"], "receipt": ["kvitto"], "warranty": ["garanti"], "box": ["kartong"],
-        "case": ["fodral", "väska"], "leather": ["läder", "skinn"], "wireless": ["trådlös"], "battery": ["batteri"], "screen": ["skärm"], "wood": ["trä"],
-        "oak": ["ekträ", "i ek"], "unused": ["oanvänd"], "complete": ["komplett"], "manual": ["bruksanvisning"], "black": ["svart"], "blue": ["blå"], "green": ["grön"],
-    ]
-    private static func squeezed(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "sv_SE")).filter { $0.isLetter || $0.isNumber }
+    private static func says(_ want: [String], in ad: [String]) -> Bool {
+        let whole = want.joined()
+        for i in ad.indices {
+            // As he wrote it, however it is spaced: "16 GB", "16GB".
+            var joined = "", end = i
+            while end < ad.count, joined.count < whole.count { joined += ad[end]; end += 1 }
+            if holds(joined, whole, atStart: end > i + 1), !denied(ad, i..<end) { return true }
+            // Common English words as Swedish ads write them, next to each other.
+            let last = i + want.count
+            guard last <= ad.count, want.contains(where: { swedish[$0] != nil || swedishStarts[$0] != nil }) else { continue }
+            let near = ad[i..<last]
+            if want.allSatisfy({ w in near.contains { holds($0, w) || (swedish[w] ?? []).contains($0) || (swedishStarts[w] ?? []).contains(where: $0.hasPrefix) } }), !denied(ad, i..<last) { return true }
+        }
+        return false
     }
+    /// The same word, or a long word at the start or (six letters and more) inside a joined one: "originalladdare".
+    private static func holds(_ word: String, _ wanted: String, atStart: Bool = false) -> Bool {
+        if word == wanted { return true }
+        guard wanted.count >= 5, let r = word.range(of: wanted), (wanted.count >= 6 && !atStart) || r.lowerBound == word.startIndex else { return false }
+        // "M3 Pro 1" is not in "M3 Pro 14".
+        let before = r.lowerBound > word.startIndex ? word[word.index(before: r.lowerBound)] : " ", after = r.upperBound < word.endIndex ? word[r.upperBound] : " "
+        return !(before.isNumber && wanted.first!.isNumber) && !(after.isNumber && wanted.last!.isNumber)
+    }
+    private static func denied(_ ad: [String], _ at: Range<Int>) -> Bool {
+        ad[max(0, at.lowerBound - 3)..<at.lowerBound].contains(where: ["utan", "ingen", "inget", "inga", "ej", "inte", "saknar", "saknas", "no", "not", "without"].contains)
+            || ad[at.upperBound..<min(ad.count, at.upperBound + 3)].contains(where: ["saknas", "ej", "inte", "missing"].contains)
+    }
+    private static func tokens(_ s: String) -> [String] {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "sv_SE")).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+    /// Short words count only as they stand, longer ones also with an ending. Written without dots and rings, as `tokens` gives them.
+    private static let swedish: [String: [String]] = ["wood": ["tra", "massivtra"], "oak": ["ek", "ektra", "massivek"], "blue": ["bla", "blatt", "blaa"], "green": ["gron", "gront", "grona"]]
+    private static let swedishStarts: [String: [String]] = [
+        "swedish": ["svensk"], "keyboard": ["tangentbord"], "charger": ["laddare", "originalladdare"], "receipt": ["kvitto", "originalkvitto"], "warranty": ["garanti"],
+        "box": ["kartong", "originalkartong"], "case": ["fodral", "vaska"], "leather": ["lader", "skinn"], "wireless": ["tradlos"], "battery": ["batteri"], "screen": ["skarm"],
+        "unused": ["oanvand"], "complete": ["komplett"], "manual": ["bruksanvisning"], "black": ["svart"],
+    ]
     /// The newest year named in a title, when it reads as a year of making (1950 to next year).
     public static func year(in title: String, thisYear: Int = Calendar.current.component(.year, from: Date())) -> Int? {
         // "2000D" is a model and "1980-tal" a decade: only four digits that stand alone count.
-        guard let re = try? NSRegularExpression(pattern: #"(?<![\w-])\d{4}(?![\w]|-tal)"#) else { return nil }
+        guard let re = try? NSRegularExpression(pattern: #"(?<!\w)(?<![^\W\d]-)\d{4}(?!\w|-tal)"#) else { return nil }
         return re.matches(in: title, range: NSRange(title.startIndex..., in: title)).compactMap { Range($0.range, in: title).flatMap { Int(title[$0]) } }
             .filter { (1950...(thisYear + 1)).contains($0) }.max()
     }
@@ -96,7 +121,7 @@ public struct Risk: Equatable, Sendable {
         /// How many ratings the seller got in the last 12 months; nil = not known.
         public var good: Int?
         public var bad: Int?
-        /// False while Tradera's record of the seller has not come (or could not be fetched): nothing is said about how many.
+        /// False when Tradera's record of the seller could not be read.
         public var recordKnown = true
         public var wantsPaymentFirst = false
         public var canMeet = false
@@ -128,9 +153,8 @@ public struct Risk: Equatable, Sendable {
             let rating = f.rating ?? 0
             if f.recordKnown, total >= 10 { trusted = "\(good) good ratings this year" }
             else if rating > 0, rating < 4 { found.append((2, "Low seller rating")) }
-            else if !f.recordKnown {
-                if rating > 0 { trusted = "Rated \(Risk.rating(rating))" } else { found.append((1, "The seller's ratings are not known yet")) }
-            }
+            // An average without a number of ratings is no proof: three friends can give it.
+            else if !f.recordKnown { found.append((1, "The seller's ratings could not be read")) }
             else if total > 0 || (f.rating ?? 0) > 0 { found.append((1, "Few ratings so far")) }
             else { found.append((1, "No seller rating")) }
         }
@@ -167,9 +191,13 @@ public enum AdText {
     static func price(in text: String) -> Int? {
         let number = #"(\d{1,3}(?:[ .\u00A0\u202F]\d{3})+|\d{1,9})"#
         for pattern in [#"(?<![\w.,])"# + number + #"(?:[.,]\d{1,2})?\s?(?:kr\b|:-|sek\b)"#, #"(?:sek|kr)\s?"# + number] {
-            guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
-                  let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)), let r = Range(m.range(at: 1), in: text) else { continue }
-            if let v = Int(text[r].filter(\.isNumber)), v > 0 { return v }
+            guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
+            let all = re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m -> (value: Int, freight: Bool)? in
+                guard let r = Range(m.range(at: 1), in: text), let v = Int(text[r].filter(\.isNumber)), v > 0 else { return nil }
+                return (v, text[..<r.lowerBound].suffix(8).lowercased().contains("frakt"))
+            }
+            // "Frakt 69 kr. Pris 4 000 kr": the freight is not the price.
+            if let v = (all.first { !$0.freight } ?? all.first)?.value { return v }
         }
         return nil
     }

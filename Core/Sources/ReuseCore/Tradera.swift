@@ -84,7 +84,7 @@ public enum TraderaAPI {
     }
 
     /// How far back sold prices are read. Tradera gives the OLDEST first, so when a period holds too many sales
-    /// to read them all, a shorter one is asked for: old prices alone would make everything look cheap.
+    /// to read them all, a shorter one is asked for: old prices alone would mislead.
     public static let soldPeriods = [119, 30, 7]
     public static func soldWordsFit(_ words: String) -> Bool { (3...100).contains(words.count) }
     /// Tradera reads a day as Swedish time, whatever calendar and time zone the device has.

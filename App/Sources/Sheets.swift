@@ -269,7 +269,7 @@ struct KeySheet: View {
             .toolbar {
                 if !market.hasKey || changing { ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { dismiss() }.accessibilityIdentifier("key-cancel") } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if market.hasKey, !changing { Button("Done") { dismiss() }.accessibilityIdentifier("key-done") }
+                    if market.hasKey, !changing { Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).accessibilityIdentifier("key-done") }
                     else if checking { ProgressView().controlSize(.small) }
                     else { Button("Save") { save(key) }.disabled(!key.isComplete).accessibilityIdentifier("key-save") }
                 }

@@ -17,11 +17,11 @@ struct ResultsScreen: View {
     private var isPhone: Bool { width == .compact }
     #endif
 
-    private struct Input: Equatable { var thing: Thing; var finds: [Find]; var found: Found?; var order: HitOrder }
+    private struct Input: Equatable { var thing: Thing; var finds: [Find]; var found: Found?; var order: HitOrder; var readingSold: Bool; var readingRatings: Bool }
 
     var body: some View {
         let thing = desk.thing(store), found = market.hasKey ? market.found[thing.id] : nil, busy = market.busy.contains(thing.id)
-        let input = Input(thing: thing, finds: store.data.finds(of: thing.id), found: thing.sites.contains(Site.tradera.id) ? found : nil, order: order)
+        let input = Input(thing: thing, finds: store.data.finds(of: thing.id), found: thing.sites.contains(Site.tradera.id) ? found : nil, order: order, readingSold: market.readingSold.contains(thing.id), readingRatings: (market.readingRatings[thing.id] ?? 0) > 0)
         content(thing, found, busy)
         .background(Theme.page)
         .navigationTitle(thing.title)
@@ -36,7 +36,7 @@ struct ResultsScreen: View {
             #endif
         }
         .onChange(of: input, initial: true) { _, i in
-            hits = Results.hits(thing: i.thing, finds: i.finds, listings: i.found?.listings ?? [], ratings: i.found?.ratings ?? [:], usual: i.found?.usual, order: i.order)
+            hits = Results.hits(thing: i.thing, finds: i.finds, listings: i.found?.listings ?? [], ratings: i.found?.ratings ?? [:], usual: i.found?.usual, order: i.order, readingSold: i.readingSold, readingRatings: i.readingRatings)
         }
         .confirmationDialog("Remove this find?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { id in
             Button("Remove", role: .destructive) { _ = store.removeFind(id) }
@@ -68,7 +68,7 @@ struct ResultsScreen: View {
     @ViewBuilder private func prices(_ thing: Thing, _ found: Found?, _ busy: Bool) -> some View {
         let usual = found?.usual, sales = (found?.sold ?? []).filter(Usual.counts).count
         let sold = PriceTile(name: "Usually sold for", symbol: "chart.bar.fill", colour: Theme.results, price: usual?.price,
-                             line: usual != nil ? nil : !market.hasKey ? "Needs Tradera's key" : found == nil ? "Shown after a search" : !TraderaAPI.soldWordsFit(found!.words) ? "The search words are too short or too long" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say",
+                             line: usual != nil ? nil : !market.hasKey ? "Needs Tradera's key" : found == nil ? "Shown after a search" : !TraderaAPI.soldWordsFit(found!.words) ? "The search words are too short or too long" : market.readingSold.contains(thing.id) ? "Reading the sales…" : found!.soldMissing ? "Could not be fetched" : "Too few sales to say",
                              link: sales == 0 ? nil : sales == 1 ? "See the sale" : "See the \(sales) sales")
         (big ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))) {
             if sales > 0 { Button { desk.sheet = .sold } label: { sold }.buttonStyle(.plain).accessibilityIdentifier("tile-usual") }
@@ -214,7 +214,7 @@ struct HitCard: View {
             }
             if !hit.has.isEmpty { Label("Has \(hit.has.joined(separator: ", "))", systemImage: "star.fill").font(.subheadline).foregroundStyle(Theme.ink(Color(hex: Paint.pink), scheme)) }
             if let y = hit.olderYear { Label("From \(String(y)), older than you want", systemImage: "calendar").font(.subheadline).foregroundStyle(Theme.ink(Color(hex: Paint.orange), scheme)) }
-            risk
+            if hit.checking { checking } else { risk }
             (big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
                 if let url = Web.url(hit.link) {
                     Link(destination: url) { Label("Open", systemImage: "arrow.up.right.square") }.buttonStyle(SoftButton(colour: Theme.site(hit.siteID))).accessibilityLabel("Open \(hit.title)").accessibilityIdentifier("hit-open-\(hit.id)")
@@ -247,6 +247,15 @@ struct HitCard: View {
         .frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous)).accessibilityHidden(true)
     }
 
+    private var checking: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Checking the risk…").font(.subheadline).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(8).background(Theme.wash(Color(hex: Paint.slate), scheme), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
     private var risk: some View {
         let colour = Theme.risk(hit.risk.level)
         return HStack(alignment: .top, spacing: 8) {

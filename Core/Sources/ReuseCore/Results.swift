@@ -21,6 +21,8 @@ public struct Hit: Identifiable, Equatable, Sendable {
     public var has: [String]
     /// The year in its title when that is older than wished.
     public var olderYear: Int?
+    /// What its risk needs is still being read: no risk is shown yet.
+    public var checking = false
 }
 
 public enum HitOrder: String, CaseIterable, Identifiable, Sendable {
@@ -30,7 +32,7 @@ public enum HitOrder: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum Results {
-    public static func hits(thing: Thing, finds: [Find], listings: [Listing], ratings: [Int: SellerRecord], usual: Usual?, order: HitOrder, now: Date = Date()) -> [Hit] {
+    public static func hits(thing: Thing, finds: [Find], listings: [Listing], ratings: [Int: SellerRecord], usual: Usual?, order: HitOrder, readingSold: Bool = false, readingRatings: Bool = false, now: Date = Date()) -> [Hit] {
         let wishes = Search.wishes(thing)
         func older(_ title: String) -> Int? {
             guard let from = thing.yearFrom, let y = Search.year(in: title), y < from else { return nil }
@@ -41,7 +43,7 @@ public enum Results {
             Hit(id: "find-" + f.id, source: .find(f.id), siteID: f.site, title: f.title.trimmed.isEmpty ? "Ad without a name" : f.title.trimmed, price: f.price, bid: nil, bids: 0, ends: nil,
                 compared: compared(f.price), seller: "", link: f.link, picture: nil,
                 risk: Risk.of(.init(price: f.price, usual: usual?.price, seller: f.knownSeller, wantsPaymentFirst: f.wantsPaymentFirst, canMeet: f.canMeet)),
-                has: Search.fulfilled(wishes, by: f.title), olderYear: older(f.title))
+                has: Search.fulfilled(wishes, by: f.title), olderYear: older(f.title), checking: readingSold && f.price != nil)
         }
         // An ad he added by hand that Tradera also finds shows once: his own.
         let known = Set(finds.compactMap { f in Web.url(f.link).flatMap { traderaNumber($0) } })
@@ -51,7 +53,8 @@ public enum Results {
             return Hit(id: "tradera-\(l.id)", source: .tradera(l.id), siteID: Site.tradera.id, title: l.title, price: l.price, bid: l.bid, bids: l.bids, ends: l.ends,
                        compared: compared(l.price), seller: words.joined(separator: ", "), link: l.link, picture: l.picture,
                        risk: Risk.of(.init(price: l.price, usual: usual?.price, seller: l.isShop ? .shop : .unknown, rating: l.rating, good: r?.good, bad: r?.bad, recordKnown: r != nil)),
-                       has: Search.fulfilled(wishes, by: l.title + " " + l.about), olderYear: older(l.title))
+                       has: Search.fulfilled(wishes, by: l.title + "\n" + l.about), olderYear: older(l.title),
+                       checking: (readingSold && l.price != nil) || (readingRatings && r == nil && !l.isShop))
         }
         func money(_ h: Hit) -> Int { h.price ?? h.bid ?? Int.max }
         return out.sorted { a, b in

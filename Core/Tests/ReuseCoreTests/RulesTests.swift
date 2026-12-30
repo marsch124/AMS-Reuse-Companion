@@ -49,16 +49,23 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(Results.hits(thing: Thing(id: "t"), finds: [f], listings: ReuseData.sampleListings(), ratings: [:], usual: nil, order: .price).count, 2)
     }
     func testASellersMissingRecordIsNotCountedAsNone() {
-        XCTAssertEqual(Risk.of(.init(rating: 4.9, recordKnown: false)), Risk(level: .low, reasons: ["Rated 4,9 of 5"]))
-        XCTAssertEqual(Risk.of(.init(recordKnown: false)).reasons, ["The seller's ratings are not known yet"])
+        XCTAssertEqual(Risk.of(.init(rating: 4.9, recordKnown: false)), Risk(level: .some, reasons: ["The seller's ratings could not be read"]))
+        XCTAssertEqual(Risk.of(.init(seller: .shop, recordKnown: false)).level, .low)
+        XCTAssertEqual(Risk.of(.init(recordKnown: false)).reasons, ["The seller's ratings could not be read"])
         XCTAssertEqual(Risk.of(.init(rating: 3.5, good: 40, bad: 1)).level, .low, "a good record of the year outweighs an old average")
         XCTAssertEqual(Risk.of(.init(rating: 4.9, good: 0, bad: 0)).level, .some)
     }
     func testModelsAndDecadesAreNotYears() {
+        XCTAssertEqual(Search.year(in: "MacBook Pro 2019-2020", thisYear: 2026), 2020); XCTAssertNil(Search.year(in: "Sony XT-2000", thisYear: 2026))
         XCTAssertNil(Search.year(in: "Canon EOS 2000D", thisYear: 2026)); XCTAssertNil(Search.year(in: "Lego 1980-tal", thisYear: 2026)); XCTAssertEqual(Search.year(in: "Cykel (2021), blå", thisYear: 2026), 2021)
     }
     func testAnEnglishWishIsFoundInASwedishAd() {
         XCTAssertEqual(Search.fulfilled(["Swedish keyboard", "charger", "no box"], by: "Svenskt tangentbord, laddare och kartong"), ["Swedish keyboard", "charger"])
+        func none(_ w: String, _ ad: String, line: UInt = #line) { XCTAssertEqual(Search.fulfilled([w], by: ad), [], line: line) }
+        none("blue", "bland annat"); none("wood", "extra Tradera trasig transport"); none("oak", "Hifi ekvalizer"); none("leather", "Kläder")
+        none("Swedish keyboard", "svensksåld. Engelskt tangentbord (US)"); none("charger", "utan laddare"); none("warranty", "Ingen garanti"); none("receipt", "kvitto saknas")
+        none("6 GB", "16 GB"); none("laddare", "Säljes utan laddare")
+        XCTAssertEqual(Search.fulfilled(["blue", "wood", "16 GB", "charger"], by: "Blått bord i trä, 16GB. Originalladdare ingår"), ["blue", "wood", "16 GB", "charger"])
     }
     func testEndedAuctionsAreLeftOut() {
         let l = Listing(id: 1, title: "x", bid: 5, ends: Date(timeIntervalSince1970: 0))
@@ -66,7 +73,13 @@ final class RulesTests: XCTestCase {
     }
     func testReadingACopiedAd() {
         XCTAssertEqual(Money.read("7900,50"), 7900); XCTAssertEqual(Money.read("7900.00 kr"), 7900); XCTAssertEqual(Money.read("7.900"), 7900)
-        XCTAssertEqual(AdText.read("Pris: 7 900,50 kr").price, 7900)
+        XCTAssertEqual(AdText.read("Pris: 7 900,50 kr").price, 7900); XCTAssertEqual(AdText.read("0,50 kr frakt, pris 300 kr").price, 300)
+        XCTAssertEqual(AdText.read("Frakt 69 kr. Pris 4 000 kr").price, 4000)
+    }
+    func testNoRiskIsShownWhileItIsStillBeingRead() {
+        let l = Listing(id: 1, title: "x", fixedPrice: 500)
+        func hit(_ sold: Bool, _ ratings: Bool) -> Bool? { Results.hits(thing: Thing(), finds: [], listings: [l], ratings: [:], usual: nil, order: .risk, readingSold: sold, readingRatings: ratings).first?.checking }
+        XCTAssertEqual(hit(true, false), true); XCTAssertEqual(hit(false, true), true); XCTAssertEqual(hit(false, false), false)
         XCTAssertEqual(AdText.read("MacBook Air M3\n7 900 kr\nhttps://www.blocket.se/item/12?x=1."), .init(link: "https://www.blocket.se/item/12?x=1", price: 7900, title: "MacBook Air M3"))
         XCTAssertEqual(AdText.read("Pris 12.500:-").price, 12500); XCTAssertNil(AdText.read("Modell 2024").price); XCTAssertEqual(AdText.read(""), .init())
         XCTAssertEqual(ReuseData().site(ofLink: "https://m.facebook.com/marketplace/item/1")?.id, "marketplace")
