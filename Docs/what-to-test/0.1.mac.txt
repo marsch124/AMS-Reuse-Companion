@@ -1,0 +1,7 @@
+The first version: buying second-hand. Selling comes next.
+
+1. Middle column: describe something you want, or type its model. Press Search (Command-Return).
+2. Without Tradera's key you see the other sites on the right: click Blocket or Marketplace, your search is filled in.
+3. Copy an ad's link there, come back, click Add a find, then Paste. The risk shows with its reasons.
+4. Click Task on an ad and send it. Open PARAGON: the task is there with its link.
+5. Settings (Command-comma), Tradera: type the free key. Search again: ads, sellers and what it usually sells for.
