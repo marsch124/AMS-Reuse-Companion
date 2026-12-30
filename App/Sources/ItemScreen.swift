@@ -3,6 +3,9 @@ import ReuseCore
 
 /// What he wants to buy. Everything typed is kept at once; Search is the one main button.
 struct ItemScreen: View {
+    #if os(macOS)
+    private static var cursorFreed = false
+    #endif
     var withServices: Bool
     /// The iPad shows the item's name over the results next to it.
     var besideResults = false
@@ -95,7 +98,11 @@ struct ItemScreen: View {
         #else
         .navigationTitle(thing.title)
         // The Mac puts the cursor into the first field and selects it all: one key would wipe the description.
-        .onAppear { DispatchQueue.main.async { NSApp.windows.forEach { $0.makeFirstResponder(nil) } } }
+        .onAppear {
+            guard !ItemScreen.cursorFreed else { return }       // once per start: never while he types
+            ItemScreen.cursorFreed = true
+            DispatchQueue.main.async { NSApp.windows.forEach { $0.makeFirstResponder(nil) } }
+        }
         #endif
         .inlineTitle()
         #if os(iOS)
