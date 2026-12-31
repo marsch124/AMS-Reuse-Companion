@@ -94,7 +94,7 @@ public extension ReuseData {
         for t in things where !t.isBlank { note(t.meta.deletedAt, t.title, { $0.things += 1 }, first: true) }
         for f in finds { note(f.meta.deletedAt, f.title.trimmed.isEmpty ? "Ad without a name" : f.title, { $0.finds += 1 }, first: false) }
         for s in sites { note(s.meta.deletedAt, s.name, { $0.sites += 1 }, first: false) }
-        for s in sales where !s.isBlank { note(s.meta.deletedAt, s.name, { $0.sales += 1 }, first: true) }
+        for s in sales { note(s.meta.deletedAt, s.name, { $0.sales += 1 }, first: true) }
         for b in buyers { note(b.meta.deletedAt, b.title, { $0.buyers += 1 }, first: false) }
         for p in photos { note(p.meta.deletedAt, "Photo: " + p.kind.title, { $0.photos += 1 }, first: false) }
         return out.values.sorted { $0.at > $1.at }

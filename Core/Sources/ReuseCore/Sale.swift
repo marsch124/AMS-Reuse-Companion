@@ -244,6 +244,8 @@ public enum Readable: String, CaseIterable, Sendable {
         for (kind, pattern) in rules where !out.contains(kind) {
             if lines.contains(where: { l in
                 guard let r = l.range(of: pattern, options: .regularExpression) else { return false }
+                // "02-2024" on a type label is a date, "045-1234" a part number.
+                if kind == .phone { return l[r].filter(\.isNumber).count >= 8 && l[r].range(of: #"^\d{1,2}\s?-\s?\d{2}\s?-?\s?(19|20)\d{2}$"#, options: .regularExpression) == nil }
                 return kind != .plate || l[r].count >= l.trimmed.count - 1
             }) { out.append(kind) }
         }

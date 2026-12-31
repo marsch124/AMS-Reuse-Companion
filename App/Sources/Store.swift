@@ -654,24 +654,29 @@ final class Store: ObservableObject {
     }
     func addSale(_ sale: Sale) -> Bool { change { $0.sales.append(sale) } }
     func removeSale(_ id: String) -> Bool { remove(data.sale(id)?.name ?? "") { $0.remove(sales: [id], now: $1) } }
-    func saveBuyer(_ buyer: Buyer) -> Bool {
+    func saveBuyer(_ buyer: Buyer, taking: Bool = false) -> Bool {
         let old = data.buyers.first { $0.id == buyer.id }
         return change { d in
-            // Reserved for one: nobody else has it.
-            if buyer.answered == .reserved { for i in d.buyers.indices where d.buyers[i].saleID == buyer.saleID && d.buyers[i].id != buyer.id && d.buyers[i].answered == .reserved && !d.buyers[i].isRemoved { var b = d.buyers[i]; b.answer = ""; b.answerAt = .stamp; d.buyers[i] = b.stamped(from: d.buyers[i]) } }
+            // Reserved for one: nobody else has it. A new note on somebody who was reserved before changes nothing about it.
+            if taking || (buyer.answered == .reserved && old?.answered != .reserved) { for i in d.buyers.indices where d.buyers[i].saleID == buyer.saleID && d.buyers[i].id != buyer.id && d.buyers[i].answered == .reserved && !d.buyers[i].isRemoved { var b = d.buyers[i]; b.answer = ""; b.answerAt = .stamp; d.buyers[i] = b.stamped(from: d.buyers[i]) } }
             upsert(&d.buyers, buyer.stamped(from: old))
         }
     }
     func answer(_ id: String, _ a: Buyer.Answer) {
         guard var b = data.buyer(id), a == .reserved ? data.reserved(b.saleID)?.id != id : b.answered != a else { return }
+        // No to the one who had it: nobody else gets it by themselves.
+        let had = data.reserved(b.saleID)?.id == id
         b.answer = a.rawValue; b.answerAt = .stamp
-        _ = saveBuyer(b)
+        _ = saveBuyer(b, taking: a == .reserved || had)
     }
     /// Two devices may each have reserved it for somebody else: released means for all of them.
     func release(_ saleID: String) {
         _ = change { d in for i in d.buyers.indices where d.buyers[i].saleID == saleID && d.buyers[i].answered == .reserved && !d.buyers[i].isRemoved { var b = d.buyers[i]; b.answer = ""; b.answerAt = .stamp; d.buyers[i] = b.stamped(from: d.buyers[i]) } }
     }
-    func removeBuyer(_ id: String) -> Bool { remove(data.buyer(id)?.title ?? "") { $0.remove(buyers: [id], now: $1) } }
+    func removeBuyer(_ id: String) -> Bool {
+        if let b = data.buyer(id), data.reserved(b.saleID)?.id == id, data.buyers.contains(where: { $0.saleID == b.saleID && $0.id != id && $0.answered == .reserved && !$0.isRemoved }) { _ = saveBuyer(b, taking: true) }
+        return remove(data.buyer(id)?.title ?? "") { $0.remove(buyers: [id], now: $1) }
+    }
     func savePhoto(_ photo: Photo) -> Bool { let old = data.photos.first { $0.id == photo.id }; return change { upsert(&$0.photos, photo.stamped(from: old)) } }
     func removePhoto(_ id: String) -> Bool { remove("Photo") { $0.remove(photos: [id], now: $1) } }
 

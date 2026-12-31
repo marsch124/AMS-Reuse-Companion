@@ -52,7 +52,7 @@ struct SellList: View {
                 Button { desk.newSale(store) } label: { Label("Sell something", systemImage: "plus").foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 5) }
                     .mainButton(Theme.sell).buttonBorderShape(.capsule).controlSize(.large).listRowInsets(EdgeInsets()).listRowBackground(Color.clear).accessibilityIdentifier("sell-new")
             }
-            if all.isEmpty, bought.isEmpty { Section { Text("What you sell stands here: photos, price, the ad in Swedish, and who wants it.").font(.subheadline).foregroundStyle(.secondary).tightRow().accessibilityIdentifier("sell-empty") } }
+            if all.isEmpty, bought.isEmpty { Section { Text("What you sell shows here: photos, price, the ad in Swedish, and who wants it.").font(.subheadline).foregroundStyle(.secondary).tightRow().accessibilityIdentifier("sell-empty") } }
             if !now.isEmpty { Section { ForEach(now) { row($0) } } header: { PartHeading(text: "Selling", symbol: "megaphone.fill", colour: Theme.sell) } }
             if !bought.isEmpty {
                 Section {
@@ -69,7 +69,7 @@ struct SellList: View {
                     }
                 } header: { PartHeading(text: "You bought these", symbol: "bag.fill", colour: Theme.item) }
             }
-            if !sold.isEmpty { Section { ForEach(sold) { row($0) } } header: { PartHeading(text: "Sold", symbol: "checkmark.seal.fill", colour: Theme.new) } }
+            if !sold.isEmpty { Section { ForEach(sold) { row($0) } } header: { PartHeading(text: "Sold", symbol: "checkmark.seal.fill", colour: Theme.sell) } }
         }
         .formStyle(.grouped).scrollContentBackground(.hidden).background(Theme.page).contentMargins(.top, 8, for: .scrollContent)
         #if os(iOS)
@@ -79,7 +79,7 @@ struct SellList: View {
     }
     private func row(_ s: Sale) -> some View {
         let stage = store.data.stage(s), buyers = store.data.buyers(of: s.id).filter { $0.answered != .no }.count, open = beside && desk.saleID == s.id
-        let price = s.soldAt != nil ? s.sold : s.price
+        let price = s.soldAt != nil ? s.sold : stage == .reserved ? store.data.reserved(s.id)?.offer ?? s.price : s.price
         return Button { desk.openSale(s.id) } label: {
             HStack(spacing: 10) {
                 SaleImage(sale: s, size: 44)
@@ -158,7 +158,7 @@ struct SalePage: View {
                 Button("Remove", role: .destructive) { desk.removeSale(saleID, store, market) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Its photos and buyers go away with it, on all your devices. Settings can put them back.") }
-            .alert(photos.problem == .notKept ? "The photo could not be kept" : "This file is not a photo", isPresented: Binding(get: { photos.problem != nil }, set: { if !$0 { photos.problem = nil } })) { Button("OK", role: .cancel) {} } message: { Text(photos.problem == .notKept ? "This \(Device.word) may be full. Nothing was added." : "Choose another one.") }
+            .alert(photos.problem == .notKept ? "The photo could not be kept" : "This file is not a photo", isPresented: Binding(get: { photos.problem != nil && desk.sheet == nil }, set: { if !$0 { photos.problem = nil } })) { Button("OK", role: .cancel) {} } message: { Text(photos.problem == .notKept ? "This \(Device.word) may be full. Nothing was added." : "Choose another one.") }
             .screenID("sale-page")
         } else {
             ContentUnavailableView("Not here any more", systemImage: "megaphone", description: Text("It was removed. Settings, Removed can put it back.")).background(Theme.page)
@@ -205,7 +205,7 @@ struct SalePage: View {
                     TextField("What comes with it", text: text(\.comesWords), prompt: Text("Or in your own words"), axis: .vertical).lineLimit(1...4).accessibilityIdentifier("sale-comes")
                 }
                 Field(name: "How the buyer gets it", symbol: "figure.walk", colour: Color(hex: Paint.brown)) {
-                    Chips(all: [("pickup", "Fetches it"), ("sends", "I send it")], on: Set((s.pickup ? ["pickup"] : []) + (s.sends ? ["sends"] : [])), colour: Color(hex: Paint.brown), name: "how") { v in edit { if v == "pickup" { $0.pickup.toggle() } else { $0.sends.toggle() } } }
+                    Chips(all: [("pickup", "Picks it up"), ("sends", "I send it")], on: Set((s.pickup ? ["pickup"] : []) + (s.sends ? ["sends"] : [])), colour: Color(hex: Paint.brown), name: "how") { v in edit { if v == "pickup" { $0.pickup.toggle() } else { $0.sends.toggle() } } }
                     if s.pickup { TextField("Town", text: text(\.place), prompt: Text("Town, no street")).accessibilityIdentifier("sale-place") }
                     if s.sends { HStack(spacing: 6) { Text("Freight you pay"); NumberField(name: "Freight you pay", prompt: "None", value: number(\.freight)).accessibilityIdentifier("sale-freight"); if s.freight != nil { Text("kr").foregroundStyle(.secondary) } } }
                 }
@@ -240,6 +240,10 @@ struct SalePage: View {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading what like it sold for").font(.subheadline).foregroundStyle(.secondary) }.tightRow()
                 } else if found?.soldMissing == true {
                     Spread { Text("Tradera did not send its sales.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { market.prices(thing, again: true) } label: { Label("Try again", systemImage: "arrow.clockwise") }.buttonStyle(SoftButton(colour: Theme.results)).accessibilityIdentifier("price-again") }.tightRow()
+                } else if market.keyRefused {
+                    Spread { Text("Tradera does not take your key.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { desk.sheet = .key } label: { Label("Check the key", systemImage: "key.fill") }.buttonStyle(SoftButton(colour: Theme.site(Site.tradera.id))).accessibilityIdentifier("price-key") }.tightRow()
+                } else if !words.isEmpty {
+                    Spread { Text("Not read for these words yet.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { market.prices(thing, again: true) } label: { Label("Read now", systemImage: "arrow.clockwise") }.buttonStyle(SoftButton(colour: Theme.results)).accessibilityIdentifier("price-read") }.tightRow()
                 }
                 if market.hasKey, !words.isEmpty {
                     Field(name: "Searched for", symbol: "magnifyingglass", colour: Theme.services) {
@@ -301,7 +305,7 @@ struct SalePage: View {
                                 .mainButton(Theme.sell).buttonBorderShape(.capsule).tightRow().accessibilityIdentifier("sale-sold")
                         }
                     }.listRowBackground(Theme.card)
-                } header: { PartHeading(text: stage == .sold ? "Buyers" : stage.text(reserved), symbol: stage == .sold ? "person.2.wave.2.fill" : stage.symbol, colour: Theme.sell) }
+                } header: { PartHeading(text: stage == .sold ? "Buyers" : stage == .reserved ? "Reserved" : stage.text(nil), symbol: stage == .sold ? "person.2.wave.2.fill" : stage.symbol, colour: Theme.sell) }
             }
         }
     }
@@ -380,7 +384,7 @@ private struct BuyerRow: View {
             if !isSold {
                 HStack(spacing: 8) {
                     Button { withAnimation { if isReserved { store.release(sale.id) } else { store.answer(buyer.id, .reserved) } } } label: { Text(isReserved ? "Release" : "Reserve") }.buttonStyle(SoftButton(colour: Theme.sell)).accessibilityLabel(isReserved ? "Release: no longer for \(buyer.title)" : "Reserve for \(buyer.title)").accessibilityIdentifier("reserve-\(buyer.id)")
-                    Button { desk.sheet = .reply(sale.id, buyer.id) } label: { Label("Reply", systemImage: "envelope") }.buttonStyle(SoftButton(colour: Theme.new)).accessibilityLabel("Reply to \(buyer.title)").accessibilityIdentifier("reply-\(buyer.id)")
+                    Button { desk.sheet = .reply(sale.id, buyer.id) } label: { Label("Reply", systemImage: "envelope") }.buttonStyle(SoftButton(colour: Theme.sell)).accessibilityLabel("Reply to \(buyer.title)").accessibilityIdentifier("reply-\(buyer.id)")
                 }.padding(.leading, 44)
             }
         }.tightRow()
@@ -404,7 +408,7 @@ struct AdPart: View {
         let sites = store.data.sellSites.filter { sale.sites.contains($0.id) }, site = sites.first { $0.id == picked } ?? sites.first
         Section {
             Group {
-                if sale.isBlank { Text("Say what you sell, then the ad stands here.").font(.subheadline).foregroundStyle(.secondary).tightRow() }
+                if sale.isBlank { Text("Say what you sell, then the ad shows here.").font(.subheadline).foregroundStyle(.secondary).tightRow() }
                 else if let site { ad(site, sites) }
                 else { Text("Tick a site under Where you sell it.").font(.subheadline).foregroundStyle(.secondary).tightRow() }
             }.listRowBackground(Theme.card)

@@ -145,7 +145,7 @@ final class Market: ObservableObject {
     /// Tradera's limit was reached for this kind of question: it is not asked by itself for ten minutes. Kept over a restart.
     private func isQuiet(_ a: Ask) -> Bool { (UserDefaults.standard.object(forKey: "quiet-" + a.rawValue) as? Date ?? .distantPast) > Date() }
     private static func mark(_ k: TraderaAPI.Key?) -> String? { k.map { String(StoreFiles.sha256(Data(($0.appID + "|" + $0.appKey).utf8)).prefix(16)) } }
-    private var keyRefused: Bool { key != nil && UserDefaults.standard.string(forKey: "keyRefused") == Market.mark(key) }
+    var keyRefused: Bool { key != nil && UserDefaults.standard.string(forKey: "keyRefused") == Market.mark(key) }
     /// Never sends the key to another address, also when Tradera's server points elsewhere.
     private final class StayHome: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {

@@ -11,7 +11,7 @@ public enum ChangeLog {
             "Sell: a new tab on the iPhone, and a switch Buy | Sell at the top left on iPad and Mac.",
             "Three prices to choose from, quick, fair and start high, from what like it sold for on Tradera. Tap the line below them to choose which sales count.",
             "What is left for you on each site. Tradera's fee is worked out: 10%, at least 3 and at most 200 kr. The other sites say \"Fee not known\" until you type it.",
-            "A line says which sites suit it best: fetched, or sent.",
+            "A line says which sites suit it best: when it is picked up, or sent.",
             "The ad in Swedish, from five questions with one tap each: condition, does it work, faults, what comes with it, how the buyer gets it.",
             "Title and text to copy for each site. Change them as you like; if price or answers change later, the app says so and offers to write it again.",
             "\"Put my words into Swedish\" where Apple Intelligence can write Swedish. It happens on your device.",

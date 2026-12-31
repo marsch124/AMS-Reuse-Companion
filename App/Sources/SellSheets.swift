@@ -23,7 +23,7 @@ struct BuyerSheet: View {
                 }
                 Field(name: "Can come", symbol: "clock.fill", colour: Color(hex: Paint.brown)) {
                     if let at = buyer.comesAt {
-                        HStack { DatePicker("Can come", selection: Binding(get: { at }, set: { buyer.comesAt = $0 })).datePickerStyle(.compact).labelsHidden().accessibilityIdentifier("buyer-when"); Spacer(minLength: 0); Button { buyer.comesAt = nil } label: { Text("No time") }.buttonStyle(SoftButton(colour: Theme.new)).fixedSize() }
+                        HStack { DatePicker("Can come", selection: Binding(get: { at }, set: { buyer.comesAt = $0 })).datePickerStyle(.compact).labelsHidden().accessibilityIdentifier("buyer-when"); Spacer(minLength: 0); Button { buyer.comesAt = nil } label: { Text("Clear time") }.buttonStyle(SoftButton(colour: Theme.new)).fixedSize() }
                     } else { Button { buyer.comesAt = Self.nextHour } label: { Text("Set a time") }.buttonStyle(SoftButton(colour: Color(hex: Paint.brown))).accessibilityIdentifier("buyer-set-time") }
                 }
                 Field(name: "Note", symbol: "note.text", colour: Theme.new) { TextField("Note", text: $buyer.note, prompt: Text("For example: asks if it can be sent"), axis: .vertical).lineLimit(1...8).accessibilityIdentifier("buyer-note") }
@@ -77,7 +77,7 @@ struct ReplySheet: View {
                 Section { TextField("Message", text: $text, axis: .vertical).lineLimit(3...20).textFieldStyle(.plain).labelsHidden().tightRow().accessibilityIdentifier("reply-text") } footer: { Text("In Swedish. Change what you like.") }
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
-                        Button { Clip.copy(text); withAnimation { copied = true } } label: { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.white).frame(maxWidth: .infinity).padding(.vertical, 3) }.mainButton(Theme.sell).buttonBorderShape(.capsule).accessibilityIdentifier("reply-copy")
+                        Button { Clip.copy(text); withAnimation { copied = true } } label: { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 3) }.mainButton(Theme.sell).buttonBorderShape(.capsule).accessibilityIdentifier("reply-copy")
                         if copied {
                             Flow(spacing: 8) {
                                 if let site = store.data.site(buyer?.site ?? ""), let u = site.home { Link(destination: u) { Label("Open \(site.name)", systemImage: "arrow.up.right.square") }.buttonStyle(SoftButton(colour: Theme.site(site.id))) }
@@ -122,11 +122,11 @@ struct SoldForSheet: View {
     var body: some View {
         let buyers = store.data.buyers(of: saleID), sale = store.data.sale(saleID)
         let net: Net? = sale.flatMap { s in guard price != nil else { return nil }; var x = s; x.sell(for: price, on: site, to: to, fee: fee, sent: sent); return x.got }
-        SavePage(title: "Sold", id: "soldfor", canSave: price != nil, changed: loaded && (price != start.0 || to != start.1 || site != start.2 || fee != startMore.0 || sent != startMore.1), action: { gone = store.data.sale(saleID) == nil; return store.saveSale(saleID) { $0.sell(for: price, on: site, to: to, fee: fee, sent: sent); if !site.isEmpty, site != Site.tradera.id, let fee { $0.fees[site] = fee } } }) {
+        SavePage(title: "Sold", id: "soldfor", canSave: price != nil, changed: loaded && (price != start.0 || to != start.1 || site != start.2 || fee != startMore.0 || sent != startMore.1), action: { gone = store.data.sale(saleID) == nil; return store.saveSale(saleID) { $0.sell(for: price, on: site, to: to, fee: fee, sent: sent); if !site.isEmpty, site != Site.tradera.id { $0.fees[site] = fee }; if $0.sends, $0.pickup { $0.sentAt = sent ? $0.sentAt ?? .stamp : nil } } }) {
             Section {
                 Field(name: "Sold for", symbol: "banknote.fill", colour: Theme.results) { HStack { NumberField(name: "Sold for", prompt: "How much?", value: $price).accessibilityIdentifier("soldfor-price"); Text("kr").foregroundStyle(.secondary) } }
                 Field(name: "Where", symbol: site.isEmpty ? "globe" : Paint.symbol(site: site), colour: site.isEmpty ? Theme.services : Theme.site(site)) {
-                    Picker("Where", selection: $site) { Text("Somewhere else").tag(""); ForEach(store.data.sellSites) { Text($0.name).tag($0.id) }; if !site.isEmpty, !store.data.sellSites.contains(where: { $0.id == site }) { Text("Another site").tag(site) } }.modifier(MenuInField()).accessibilityIdentifier("soldfor-site")
+                    Picker("Where", selection: Binding(get: { site }, set: { place($0) })) { Text("Somewhere else").tag(""); ForEach(store.data.sellSites) { Text($0.name).tag($0.id) }; if !site.isEmpty, !store.data.sellSites.contains(where: { $0.id == site }) { Text("Another site").tag(site) } }.modifier(MenuInField()).accessibilityIdentifier("soldfor-site")
                 }
                 if !site.isEmpty, site != Site.tradera.id {
                     Field(name: "What the site took", symbol: "percent", colour: Color(hex: Paint.steel)) {
@@ -136,13 +136,13 @@ struct SoldForSheet: View {
                         }
                     }
                 }
-                if sale?.sends == true, sale?.pickup == true { Field(name: "The buyer got it", symbol: "figure.walk", colour: Color(hex: Paint.brown)) { Chips(all: [("no", "Fetched"), ("yes", "Sent")], on: [sent ? "yes" : "no"], colour: Color(hex: Paint.brown), name: "got") { sent = $0 == "yes" } } }
+                if sale?.sends == true, sale?.pickup == true { Field(name: "The buyer got it", symbol: "figure.walk", colour: Color(hex: Paint.brown)) { Chips(all: [("no", "Picked up"), ("yes", "Sent")], on: [sent ? "yes" : "no"], colour: Color(hex: Paint.brown), name: "got") { sent = $0 == "yes" } } }
                 if !buyers.isEmpty {
                     Field(name: "To", symbol: "person.fill", colour: Theme.sell) {
                         Picker("To", selection: $to) { Text("Not said").tag(""); ForEach(buyers) { Text($0.title).tag($0.id) }; if !to.isEmpty, !buyers.contains(where: { $0.id == to }) { Text("Somebody removed").tag(to) } }.modifier(MenuInField()).accessibilityIdentifier("soldfor-to")
                     }
                 }
-            } footer: { if gone { Text("This sale was removed on another device.") } else if let net { Text(net.line + (net.fee == nil ? "." : ". You get \(Money.text(net.left)).")).accessibilityIdentifier("soldfor-net") } }
+            } footer: { if gone { Text("This sale was removed on another device.") } else if let net, net.fee != nil || net.freight > 0 { Text(net.line + (net.fee == nil ? "." : ". You get \(Money.text(net.left)).")).accessibilityIdentifier("soldfor-net") } }
         }
         .onAppear {
             guard !loaded, let sale else { return }
@@ -150,15 +150,16 @@ struct SoldForSheet: View {
             let r = store.data.reserved(saleID)
             if sale.soldAt != nil { price = sale.sold; to = sale.soldTo; site = sale.soldSite } else { price = r?.offer ?? sale.price; to = r?.id ?? ""; site = r?.site ?? (sale.up.count == 1 ? sale.up[0] : "") }
             fee = sale.soldAt != nil ? sale.soldFee : sale.fees[site]
-            sent = sale.soldAt != nil ? (sale.soldFreight ?? 0) > 0 || !sale.pickup && sale.sends : sale.sends && (!sale.pickup || sale.sentAt != nil)
+            sent = sale.soldAt != nil ? (sale.soldFreight ?? 0) > 0 || sale.sentAt != nil || (sale.sends && !sale.pickup) : sale.sends && (!sale.pickup || sale.sentAt != nil)
             start = (price, to, site); startMore = (fee, sent)
         }
-        .onChange(of: site) { old, new in if loaded, old != new { fee = store.data.sale(saleID)?.fees[new] } }
         .onChange(of: to) { old, new in
             // Another buyer: their offer and site, as long as he typed nothing himself.
             guard loaded, old != new, price == start.0, site == start.2, let b = store.data.buyer(new), sale?.soldAt == nil else { return }
-            if let o = b.offer { price = o }; if !b.site.isEmpty { site = b.site }
+            if let o = b.offer { price = o }; if !b.site.isEmpty { place(b.site) }
             start.0 = price; start.2 = site
         }
     }
+    /// Another site brings its own fee.
+    private func place(_ to: String) { if site != to { site = to; fee = store.data.sale(saleID)?.fees[to] } }
 }

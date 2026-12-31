@@ -32,7 +32,7 @@ public struct Net: Equatable, Sendable {
 /// Where it would sell best, and why. nil when nothing speaks for one of them.
 public enum WhereToSell {
     public static func advice(_ s: Sale, sales: Int) -> String? {
-        if s.pickup, !s.sends { return "It is fetched, so Blocket and Marketplace suit it best." }
+        if s.pickup, !s.sends { return "It is picked up, so Blocket and Marketplace suit it best." }
         if s.sends, sales >= Usual.least { return "It can be sent, and \(sales) like it sold on Tradera." }
         return nil
     }
@@ -46,9 +46,9 @@ public enum AdWriter {
     private static let names = ["new balance", "the north face", "north face", "xbox one", "xbox series", "one plus", "oneplus", "apple watch", "galaxy watch", "pixel watch", "box spring", "google home", "magic mouse", "magic keyboard", "on cloud", "on one", "the ordinary", "of sweden"]
     private static let little: Set<String> = ["on", "in", "one", "a", "an", "the", "of", "new", "from"]
     /// Word for word, and only words it knows: names, numbers and Swedish stay as they are.
-    /// In a title, little words are left alone: there they are most often part of a name.
+    /// In a title a little word counts only before a word the app knows: else it is most often part of a name.
     public static func swedish(_ text: String, inTitle: Bool = false) -> String {
-        var t = " " + (inTitle ? text.trimmed.replacingOccurrences(of: #"(?i)^(a|an|the)\s+(?=\p{Ll})(?!north face|ordinary)"#, with: "", options: .regularExpression) : text.trimmed) + " "
+        var t = " " + (inTitle ? text.trimmed.replacingOccurrences(of: #"^(?i:a|an|the)\s+(?=\p{Ll})(?!north face|ordinary)"#, with: "", options: .regularExpression) : text.trimmed) + " "
         for (en, sv) in phrases { t = t.replacingOccurrences(of: #"(?i)(?<!\p{L})"# + en + #"(?!\p{L})"#, with: sv, options: .regularExpression) }
         guard let re = try? NSRegularExpression(pattern: #"\p{L}+"#) else { return text }
         let kept = names.flatMap { n -> [Range<String.Index>] in
@@ -65,13 +65,17 @@ public enum AdWriter {
             let before = t[..<r.lowerBound].last, after = t[r.upperBound...].first
             let byNumber = before?.isNumber == true || after?.isNumber == true || before == "-" || after == "-" || (low == "in" && String(t[..<r.lowerBound]).trimmed.last?.isNumber == true)
             // "On" and "In" inside a name stay: only small letters count there.
-            let isName = byNumber || kept.contains { $0.overlaps(r) } || (little.contains(low) && (inTitle || w != low))
+            let rest = String(t[r.upperBound...].drop { $0 == " " }), next = String(rest.prefix { $0.isLetter }).lowercased()
+            let isKnown = small[next].map { !$0.isEmpty } ?? false || Search.swedishWord(for: next) != nil || phrases.contains { $0.1.hasPrefix(next) && !next.isEmpty } || (low == "from" && rest.range(of: #"^(19|20)\d{2}(?!\d)"#, options: .regularExpression) != nil)
+            let afterLittle = ["a", "an", "the"].contains(low) && String(t[..<r.lowerBound]).range(of: #"(?<!\p{L})(with|from|in|of|on)\s$"#, options: .regularExpression) != nil
+            let isName = byNumber || kept.contains { $0.overlaps(r) } || (little.contains(low) && (w != low || (inTitle && !isKnown && !afterLittle && !(low == "in" && next == "the"))))
             out += isName ? w : small[low] ?? Search.swedishWord(for: low) ?? w
         }
         out += t[from...]
         return out.replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression).trimmed
     }
-    private static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
+    /// "iPhone" keeps its small first letter.
+    private static func capital(_ s: String) -> String { s.prefix { $0 != " " }.dropFirst().contains(where: \.isUppercase) ? s : s.prefix(1).uppercased() + s.dropFirst() }
     private static func said(_ ids: [String], _ words: String, _ list: [Phrase]) -> String {
         (ids.compactMap { id in list.first { $0.id == id }?.swedish } + [swedish(words).trimmingCharacters(in: CharacterSet(charactersIn: " .,;\n"))]).filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -169,8 +173,11 @@ public enum SaleProof {
         add("Såld på", siteName); add("Köpare", buyer?.name ?? ""); if let p = s.sold { add("Pris", Money.text(p)) }; if let d = s.soldAt { add("Såld", day(d)) }
         add("Paketnummer", s.parcel); if let d = s.sentAt { add("Skickad", day(d)) }
         if !photos.isEmpty { add("Bilder", photos.map { day($0.meta.createdAt) }.first.map { "\(photos.count), den första \($0)" } ?? "") }
-        let ad = AdWriter.now(s, site: s.soldSite.isEmpty ? s.up.first ?? Site.blocket.id : s.soldSite)
-        out.append("\nAnnonsens text:\n\(ad.title)\n\(ad.text)")
+        // Only an ad that was really up.
+        if let site = ([s.soldSite] + s.up + s.down.reversed()).first(where: { (s.up + s.down).contains($0) }) {
+            let ad = AdWriter.now(s, site: site)
+            out.append("\nAnnonsens text enligt appen:\n\(ad.title)\n\(ad.text)")
+        }
         return out.joined(separator: "\n")
     }
 }
@@ -180,7 +187,7 @@ public extension Sale {
     /// `sent`: it went by post, so the freight he pays counts.
     mutating func sell(for kr: Int?, on site: String, to buyer: String, fee: Int? = nil, sent: Bool? = nil, at: Date = .stamp) {
         sold = kr; soldSite = site; soldTo = buyer; if soldAt == nil { soldAt = at }
-        soldFee = site.isEmpty ? 0 : site == Site.tradera.id ? kr.map(Net.traderaFee) : fee ?? fees[site]
+        soldFee = site.isEmpty ? 0 : site == Site.tradera.id ? kr.map(Net.traderaFee) : fee
         soldFreight = sent ?? (sends && !pickup) ? max(0, freight ?? 0) : 0
     }
     mutating func unsell() { sold = nil; soldAt = nil; soldSite = ""; soldTo = ""; soldFee = nil; soldFreight = nil }
