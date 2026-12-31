@@ -14,8 +14,8 @@ settings:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
     # The version lives here only; the Info.plist reads it from these two.
-    MARKETING_VERSION: "0.4"
-    CURRENT_PROJECT_VERSION: "5"
+    MARKETING_VERSION: "0.4.1"
+    CURRENT_PROJECT_VERSION: "6"
 packages:
   ReuseCore:
     path: Core
@@ -80,6 +80,11 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Asked before a task is offered to PARAGON: is it on this device?
         LSApplicationQueriesSchemes: [amspara, amspara-pick]
+        # amsreuse:// opens the app (AMS Walk Through, a Shortcut). It opens as it was left: no page is changed.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.schabbauer.AMSReuseCompanion
+            CFBundleURLSchemes: [amsreuse]
+            CFBundleTypeRole: Viewer
         UIApplicationSupportsIndirectInputEvents: true
         UIFileSharingEnabled: false
         NSCameraUsageDescription: "To take the photos of what you sell."

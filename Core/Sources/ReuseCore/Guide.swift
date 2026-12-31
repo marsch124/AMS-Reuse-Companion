@@ -3,7 +3,7 @@ import Foundation
 // "How it works" as data, so a test can check it (one short sentence per line, 2–5 lines a part). A line describes only
 // what is on a screen in this version. It has words and signs; pictures follow (paused for every app until 31 Dec 2026).
 public enum Guide {
-    public static let appVersion = "0.4"
+    public static let appVersion = "0.4.1"
     public struct Sign: Sendable, Equatable, Identifiable { public let id, symbol, hex, name, meaning: String }
     public struct Part: Sendable, Equatable, Identifiable { public let id, title, symbol, hex: String; public let lines: [String] }
 

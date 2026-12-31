@@ -7,6 +7,10 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 }
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.4.1", date: "31 Dec 2026", new: [
+            "Reuse Companion has its own address, amsreuse://. AMS Walk Through opens it as a step, and a Shortcut can too.",
+            "The app opens just as you left it: no page is closed and nothing you typed is lost.",
+        ], changed: [], fixed: []),
         ChangeEntry(version: "0.4", date: "31 Dec 2026", new: [
             "Sell: a new tab on the iPhone, and a switch Buy | Sell at the top left on iPad and Mac.",
             "Three prices to choose from, quick, fair and start high, from what like it sold for on Tradera. Tap the line below them to choose which sales count.",

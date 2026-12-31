@@ -12,11 +12,11 @@ struct ReuseApp: App {
     var body: some Scene {
         #if os(macOS)
         // One window: the app keeps one place (which item, which page with Save is open) for itself.
-        Window("AMS Reuse Companion", id: "main") { root.frame(minWidth: 900, minHeight: 560) }
+        Window("AMS Reuse Companion", id: "main") { root.handlesExternalEvents(preferring: ["*"], allowing: ["*"]).frame(minWidth: 900, minHeight: 560) }
             .defaultSize(width: 1240, height: 800)
             .commands { ItemCommands(desk: desk, store: store, market: market) }
-        Window("How it works", id: "guide") { NavigationStack { GuideView() }.modifier(TestLook()) }.defaultSize(width: 520, height: 700)
-        Window("What's new", id: "news") { NavigationStack { WhatsNewView() }.modifier(TestLook()) }.defaultSize(width: 520, height: 700)
+        Window("How it works", id: "guide") { NavigationStack { GuideView() }.modifier(TestLook()) }.defaultSize(width: 520, height: 700).handlesExternalEvents(matching: [])
+        Window("What's new", id: "news") { NavigationStack { WhatsNewView() }.modifier(TestLook()) }.defaultSize(width: 520, height: 700).handlesExternalEvents(matching: [])
         Settings {
             SettingsScreen().environmentObject(store).environmentObject(market).environmentObject(paragon).environmentObject(desk)
                 .frame(width: 520, height: 620).modifier(TestLook())
@@ -27,6 +27,7 @@ struct ReuseApp: App {
     }
     private var root: some View {
         RootView().environmentObject(store).environmentObject(desk).environmentObject(market).environmentObject(paragon).environmentObject(photos).modifier(TestLook())
+            .onOpenURL { _ in }     // `amsreuse://` only opens the app, as it was left
     }
 }
 

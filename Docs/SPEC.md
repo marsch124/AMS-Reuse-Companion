@@ -1,4 +1,4 @@
-# AMS Reuse Companion: specification (0.4)
+# AMS Reuse Companion: specification (0.4.1)
 
 ## 1. Purpose
 Less friction when buying and selling second-hand. One user, his own devices, iCloud between them.
@@ -136,3 +136,8 @@ Format 3 since 0.4 (`least` 1): `sales`, `buyers` and `photos` are lists of thei
 
 ## 13. Not in this version
 Reading the pages of Blocket, Marketplace or other sites: never.
+
+## Its own address (new in 0.4.1, 31 Dec 2026)
+- `amsreuse://` opens the app on iPhone, iPad and Mac (CFBundleURLTypes). AMS Walk Through uses it for its step.
+- The app comes up as it was left: no page is opened or closed, no data changes. Anything unknown after the address is ignored.
+- On the Mac the address comes to the main window; no second window opens.
