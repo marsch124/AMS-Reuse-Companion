@@ -7,6 +7,9 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 }
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.4.2", date: "31 Dec 2026", new: [], changed: [], fixed: [
+            "Every field to type in now stands in a box you can see, on iPhone, iPad and Mac, by day and by night. Before: the example words or your own words stood bare under the field's name, and on the Mac an empty field was hard to find.",
+        ]),
         ChangeEntry(version: "0.4.1", date: "31 Dec 2026", new: [
             "Reuse Companion has its own address, amsreuse://. AMS Walk Through opens it as a step, and a Shortcut can too.",
             "The app opens just as you left it: no page is closed and nothing you typed is lost.",

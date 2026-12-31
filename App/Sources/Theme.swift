@@ -156,9 +156,9 @@ struct Field<Content: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             IconBadge(symbol: symbol, colour: colour, size: 34)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.caption.weight(.semibold)).foregroundStyle(Theme.ink(colour, scheme)).accessibilityHidden(true)
-                content.textFieldStyle(.plain).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
+                content.textFieldStyle(.seen).labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .tightRow()

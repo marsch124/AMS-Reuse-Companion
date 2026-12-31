@@ -74,7 +74,7 @@ struct ReplySheet: View {
         NavigationStack {
             Form {
                 Section { Chips(all: Reply.allCases.map { ($0.rawValue, $0.title) }, on: [kind.rawValue], colour: Theme.sell, name: "reply") { kind = Reply(rawValue: $0) ?? .here }.tightRow() } header: { if let buyer { Text("To \(buyer.title)").textCase(nil) } }
-                Section { TextField("Message", text: $text, axis: .vertical).lineLimit(3...20).textFieldStyle(.plain).labelsHidden().tightRow().accessibilityIdentifier("reply-text") } footer: { Text("In Swedish. Change what you like.") }
+                Section { TextField("Message", text: $text, axis: .vertical).lineLimit(3...20).textFieldStyle(.seen).labelsHidden().tightRow().accessibilityIdentifier("reply-text") } footer: { Text("In Swedish. Change what you like.") }
                 Section {
                     VStack(alignment: .leading, spacing: 10) {
                         Button { Clip.copy(text); withAnimation { copied = true } } label: { Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc").foregroundStyle(.white).font(.headline).frame(maxWidth: .infinity).padding(.vertical, 3) }.mainButton(Theme.sell).buttonBorderShape(.capsule).accessibilityIdentifier("reply-copy")

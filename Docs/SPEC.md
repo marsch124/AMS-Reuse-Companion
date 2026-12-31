@@ -141,3 +141,7 @@ Reading the pages of Blocket, Marketplace or other sites: never.
 - `amsreuse://` opens the app on iPhone, iPad and Mac (CFBundleURLTypes). AMS Walk Through uses it for its step.
 - The app comes up as it was left: no page is opened or closed, no data changes. Anything unknown after the address is ignored.
 - On the Mac the address comes to the main window; no second window opens.
+
+## Boxes round every field (0.4.2)
+
+Every typed field uses `SeenFieldStyle` (`App/Sources/SeenBox.swift`): a filled box with a thin frame, the same on iPhone, iPad and Mac, day and night. The shared row `Field` (icon, coloured name, box under it) sets it for its content; the message fields and the two fields of "Add a site" set it themselves. Typing starts at the left edge.

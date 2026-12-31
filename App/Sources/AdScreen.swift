@@ -168,7 +168,7 @@ struct LetterSheet: View {
                     if kind == .offer { Field(name: "Your offer", symbol: "banknote.fill", colour: Theme.results) { HStack { NumberField(name: "Your offer", prompt: "How much?", value: $sum).accessibilityIdentifier("letter-sum"); Text("kr").foregroundStyle(.secondary) } } }
                 }
                 Section {
-                    TextField("Message", text: $text, axis: .vertical).lineLimit(6...30).textFieldStyle(.plain).labelsHidden().tightRow().accessibilityIdentifier("letter-text")
+                    TextField("Message", text: $text, axis: .vertical).lineLimit(6...30).textFieldStyle(.seen).labelsHidden().tightRow().accessibilityIdentifier("letter-text")
                 } footer: { Text("In Swedish. Change what you like.") }
                 Section {
                     VStack(alignment: .leading, spacing: 10) {

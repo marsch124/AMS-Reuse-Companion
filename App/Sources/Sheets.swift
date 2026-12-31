@@ -180,7 +180,7 @@ struct SiteSheet: View {
                 Section {
                     step(1, "Copy this word") {
                         HStack(spacing: 8) {
-                            TextField("Word", text: $word).addressPad().textFieldStyle(.plain).fixedSize().accessibilityIdentifier("site-word")
+                            TextField("Word", text: $word).addressPad().textFieldStyle(.seen).fixedSize().accessibilityIdentifier("site-word")
                             Button { Clip.copy(word.trimmed); copied = true } label: { Label(copied ? "Copied" : "Copy the word", systemImage: copied ? "checkmark" : "doc.on.doc") }.buttonStyle(SoftButton(colour: Theme.item)).accessibilityIdentifier("site-copy")
                         }
                     }
@@ -188,7 +188,7 @@ struct SiteSheet: View {
                     step(3, "Copy the address of the page you get, and paste it") {
                         VStack(alignment: .leading, spacing: 6) {
                             PasteButton(supportedContentTypes: [.url, .plainText]) { Pasted.read($0) { address = $0.trimmed; problem = nil; nameIt() } }.buttonBorderShape(.capsule).tint(Theme.item)
-                            TextField("Address", text: $address, prompt: Text("Or type it here"), axis: .vertical).lineLimit(1...4).addressPad().textFieldStyle(.plain).accessibilityIdentifier("site-address")
+                            TextField("Address", text: $address, prompt: Text("Or type it here"), axis: .vertical).lineLimit(1...4).addressPad().textFieldStyle(.seen).accessibilityIdentifier("site-address")
                         }
                     }
                 } footer: {

@@ -252,7 +252,7 @@ struct NumberField: View {
         return isYear && !(1900...2100).contains(v) ? nil : v
     }
     var body: some View {
-        TextField(name, text: $typed, prompt: Text(typed.isEmpty ? prompt : "")).numberPad().focused($focused).monospacedDigit().fixedSize().frame(minWidth: 40, alignment: .leading)
+        TextField(name, text: $typed, prompt: Text(typed.isEmpty ? prompt : "")).textFieldStyle(.seen).numberPad().focused($focused).monospacedDigit().fixedSize().frame(minWidth: 40, alignment: .leading)
             .onAppear { typed = shown(value) }
             .onChange(of: typed) { _, new in if focused, read(new) != value { value = read(new) } }
             // While he types, only the field decides: field and store would correct each other for ever ("9", "90", "9").

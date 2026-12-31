@@ -1,0 +1,5 @@
+AMS Reuse Companion 0.4.2 (iPhone or iPad): every field to type in now has a box you can see. Nothing else changed.
+
+1. Buy: open a thing. Describe it, Model, Wishes and the prices stand in boxes.
+2. Sell: the questions and prices are boxes too.
+3. Look once by day and once by night.
