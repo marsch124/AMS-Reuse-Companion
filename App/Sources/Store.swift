@@ -662,7 +662,15 @@ final class Store: ObservableObject {
             upsert(&d.buyers, buyer.stamped(from: old))
         }
     }
-    func answer(_ id: String, _ a: Buyer.Answer) { if var b = data.buyer(id), b.answered != a { b.answer = a.rawValue; b.answerAt = .stamp; _ = saveBuyer(b) } }
+    func answer(_ id: String, _ a: Buyer.Answer) {
+        guard var b = data.buyer(id), a == .reserved ? data.reserved(b.saleID)?.id != id : b.answered != a else { return }
+        b.answer = a.rawValue; b.answerAt = .stamp
+        _ = saveBuyer(b)
+    }
+    /// Two devices may each have reserved it for somebody else: released means for all of them.
+    func release(_ saleID: String) {
+        _ = change { d in for i in d.buyers.indices where d.buyers[i].saleID == saleID && d.buyers[i].answered == .reserved && !d.buyers[i].isRemoved { var b = d.buyers[i]; b.answer = ""; b.answerAt = .stamp; d.buyers[i] = b.stamped(from: d.buyers[i]) } }
+    }
     func removeBuyer(_ id: String) -> Bool { remove(data.buyer(id)?.title ?? "") { $0.remove(buyers: [id], now: $1) } }
     func savePhoto(_ photo: Photo) -> Bool { let old = data.photos.first { $0.id == photo.id }; return change { upsert(&$0.photos, photo.stamped(from: old)) } }
     func removePhoto(_ id: String) -> Bool { remove("Photo") { $0.remove(photos: [id], now: $1) } }

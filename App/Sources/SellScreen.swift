@@ -113,6 +113,7 @@ struct SalePage: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var market: Market
+    @EnvironmentObject private var photos: PhotoBox
     @Environment(\.colorScheme) private var scheme
     @State private var askRemove = false
     @State private var typingFee: String?
@@ -157,6 +158,7 @@ struct SalePage: View {
                 Button("Remove", role: .destructive) { desk.removeSale(saleID, store, market) }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("Its photos and buyers go away with it, on all your devices. Settings can put them back.") }
+            .alert(photos.problem == .notKept ? "The photo could not be kept" : "This file is not a photo", isPresented: Binding(get: { photos.problem != nil }, set: { if !$0 { photos.problem = nil } })) { Button("OK", role: .cancel) {} } message: { Text(photos.problem == .notKept ? "This \(Device.word) may be full. Nothing was added." : "Choose another one.") }
             .screenID("sale-page")
         } else {
             ContentUnavailableView("Not here any more", systemImage: "megaphone", description: Text("It was removed. Settings, Removed can put it back.")).background(Theme.page)
@@ -212,7 +214,7 @@ struct SalePage: View {
     }
 
     private func price(_ s: Sale) -> some View {
-        let thing = s.asThing, words = Search.words(thing), found = market.hasKey ? market.found[s.id] : nil, usual = found?.usual(for: thing), three = ThreePrices(usual)
+        let thing = s.asThing, words = Search.words(thing), found = market.hasKey ? market.found[s.id].flatMap { $0.askedWords == words ? $0 : nil } : nil, usual = found?.usual(for: thing), three = ThreePrices(usual)
         return Section {
             Group {
                 if let three {
@@ -254,7 +256,7 @@ struct SalePage: View {
     }
 
     private func sites(_ s: Sale) -> some View {
-        let sales = market.hasKey ? market.found[s.id]?.usual(for: s.asThing)?.sales ?? 0 : 0
+        let thing = s.asThing, found = market.found[s.id], sales = market.hasKey && found?.askedWords == Search.words(thing) ? found?.usual(for: thing)?.sales ?? 0 : 0
         return Section {
             ForEach(store.data.sellSites) { site in siteRow(s, site) }.listRowBackground(Theme.card)
         } header: { PartHeading(text: "Where you sell it", symbol: "globe", colour: Color(hex: Paint.steel)) }
@@ -377,7 +379,7 @@ private struct BuyerRow: View {
             }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityIdentifier("buyer-\(buyer.id)")
             if !isSold {
                 HStack(spacing: 8) {
-                    Button { withAnimation { store.answer(buyer.id, isReserved ? .open : .reserved) } } label: { Text(isReserved ? "Release" : "Reserve") }.buttonStyle(SoftButton(colour: Theme.sell)).accessibilityLabel(isReserved ? "Release: no longer for \(buyer.title)" : "Reserve for \(buyer.title)").accessibilityIdentifier("reserve-\(buyer.id)")
+                    Button { withAnimation { if isReserved { store.release(sale.id) } else { store.answer(buyer.id, .reserved) } } } label: { Text(isReserved ? "Release" : "Reserve") }.buttonStyle(SoftButton(colour: Theme.sell)).accessibilityLabel(isReserved ? "Release: no longer for \(buyer.title)" : "Reserve for \(buyer.title)").accessibilityIdentifier("reserve-\(buyer.id)")
                     Button { desk.sheet = .reply(sale.id, buyer.id) } label: { Label("Reply", systemImage: "envelope") }.buttonStyle(SoftButton(colour: Theme.new)).accessibilityLabel("Reply to \(buyer.title)").accessibilityIdentifier("reply-\(buyer.id)")
                 }.padding(.leading, 44)
             }
@@ -440,9 +442,17 @@ struct AdPart: View {
                 if Describer.canWriteSwedish { Button { turn(now.title, now.text, site.id) } label: { Label(turning ? "Writing…" : "Put my words into Swedish", systemImage: "character.bubble.fill") }.buttonStyle(SoftButton(colour: colour)).disabled(turning).accessibilityIdentifier("ad-swedish") }
                 if now.isOwn, !now.isOld { Button { change { AdWriter.again(&$0, site: site.id) } } label: { Label("The app's words again", systemImage: "arrow.uturn.backward") }.buttonStyle(SoftButton(colour: Theme.new)).accessibilityIdentifier("ad-reset") }
             }
+            if urls.count < inAd.count, !store.isTestRun { Text("\(urls.count) of \(count(inAd.count, "photo")) here, the rest comes from iCloud.").font(.subheadline).foregroundStyle(.secondary) }
             if let note { Text(note).font(.subheadline).foregroundStyle(.secondary) }
         }.tightRow()
-            .task(id: inAd.map(\.id)) { urls = await photos.urls(inAd, store: store) }
+            .task(id: inAd.map(\.id)) {
+                // On another device the pictures come one by one from iCloud.
+                for wait in [0.0, 2, 4, 8, 15, 30, 60, 120] {
+                    if wait > 0 { guard (try? await Task.sleep(for: .seconds(wait))) != nil else { return } }
+                    urls = await photos.urls(inAd, store: store)
+                    if urls.count == inAd.count { return }
+                }
+            }
         if sale.soldAt == nil {
             Toggle(isOn: Binding(get: { sale.up.contains(site.id) }, set: { on in withAnimation { change { $0.setUp(site.id, on) } } })) { Text("The ad is up on \(site.name)") }.tint(Theme.sell).tightRow().accessibilityIdentifier("ad-up")
         }

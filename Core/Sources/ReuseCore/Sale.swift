@@ -99,12 +99,12 @@ public struct Sale: Record, Sendable {
     public var serial = "", parcel = "", sentAt: Date?
     public var sold: Int?, soldAt: Date?, soldSite = "", soldTo = ""
     /// Freight and fee as they were when it was sold.
-    public var soldFee: Int?
+    public var soldFee: Int?, soldFreight: Int?
 
     public init(id: String = newID("sale"), title: String = "", model: String = "", sites: [String] = [], now: Date = .stamp) {
         self.id = id; meta = Meta(now: now); self.title = title; self.model = model; self.sites = sites
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, title, model, kind, condition, works, faults, faultWords, comes, comesWords, pickup, sends, place, price, lowest, freight, newPrice, paid, boughtAt, boughtFrom, fromMark, sites, up, down, fees, words, wordsFor, salesOut, salesIn, ownAd, ownAdFor, serial, parcel, sentAt, sold, soldAt, soldSite, soldTo, soldFee }
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, meta, title, model, kind, condition, works, faults, faultWords, comes, comesWords, pickup, sends, place, price, lowest, freight, newPrice, paid, boughtAt, boughtFrom, fromMark, sites, up, down, fees, words, wordsFor, salesOut, salesIn, ownAd, ownAdFor, serial, parcel, sentAt, sold, soldAt, soldSite, soldTo, soldFee, soldFreight }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id); meta = try c.get(.meta, Meta(now: Date(timeIntervalSince1970: 0)))
@@ -117,7 +117,7 @@ public struct Sale: Record, Sendable {
         words = try c.get(.words, ""); wordsFor = try c.get(.wordsFor, ""); salesOut = try c.get(.salesOut, []); salesIn = try c.get(.salesIn, [])
         ownAd = try c.get(.ownAd, [:]); ownAdFor = try c.get(.ownAdFor, [:])
         serial = try c.get(.serial, ""); parcel = try c.get(.parcel, ""); sentAt = try c.opt(.sentAt)
-        sold = try c.opt(.sold); soldAt = try c.opt(.soldAt); soldSite = try c.get(.soldSite, ""); soldTo = try c.get(.soldTo, ""); soldFee = try c.opt(.soldFee)
+        sold = try c.opt(.sold); soldAt = try c.opt(.soldAt); soldSite = try c.get(.soldSite, ""); soldTo = try c.get(.soldTo, ""); soldFee = try c.opt(.soldFee); soldFreight = try c.opt(.soldFreight)
         extra = try d.extra(besides: CodingKeys.self)
     }
     public func encode(to e: Encoder) throws {
@@ -132,7 +132,7 @@ public struct Sale: Record, Sendable {
         try c.encode(words, forKey: .words); try c.encode(wordsFor, forKey: .wordsFor); try c.encode(salesOut, forKey: .salesOut); try c.encode(salesIn, forKey: .salesIn)
         try c.encode(ownAd, forKey: .ownAd); try c.encode(ownAdFor, forKey: .ownAdFor)
         try c.encode(serial, forKey: .serial); try c.encode(parcel, forKey: .parcel); try c.encodeIfPresent(sentAt, forKey: .sentAt)
-        try c.encodeIfPresent(sold, forKey: .sold); try c.encodeIfPresent(soldAt, forKey: .soldAt); try c.encode(soldSite, forKey: .soldSite); try c.encode(soldTo, forKey: .soldTo); try c.encodeIfPresent(soldFee, forKey: .soldFee)
+        try c.encodeIfPresent(sold, forKey: .sold); try c.encodeIfPresent(soldAt, forKey: .soldAt); try c.encode(soldSite, forKey: .soldSite); try c.encode(soldTo, forKey: .soldTo); try c.encodeIfPresent(soldFee, forKey: .soldFee); try c.encodeIfPresent(soldFreight, forKey: .soldFreight)
         try e.write(extra)
     }
     public var isBlank: Bool { title.trimmed.isEmpty && model.trimmed.isEmpty }
@@ -229,9 +229,15 @@ public enum Readable: String, CaseIterable, Sendable {
     public var title: String { switch self { case .serial: "a serial number"; case .address: "an address"; case .phone: "a phone number"; case .mail: "an e-mail address"; case .person: "a personal number"; case .plate: "a number plate" } }
     private static let rules: [(Readable, String)] = [
         (.serial, #"(?i)\b(serial(\s?(no|number|nr))?|serienr|serienummer|s/n|sn|imei|meid)\b\W{0,4}[a-z0-9][a-z0-9\- ]{5,}"#), (.serial, #"(?<!\d)\d{2}[ -]?\d{6}[ -]?\d{6}[ -]?\d(?!\d)"#),
-        (.address, #"(?i)\b[\p{L}]{2,}(gatan|vägen|gränd|gränden|stigen|allén|backen|torget|plan|väg|gata)\s+\d{1,4}\b"#), (.address, #"\b(?:SE?-?\s?)?\d{3}\s\d{2}\s+\p{Lu}\p{L}{2,}"#),
-        (.person, #"(?<!\d)(19|20)?\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])[-+]\d{4}(?!\d)"#), (.phone, #"(?<!\d)(\+46|0046|0)\s?7[02369]([\s-]?\d){7}(?!\d)"#), (.mail, #"(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"#), (.plate, #"(?<![\p{L}\d])[A-HJ-PR-UW-Z]{3}\s?\d{2}[\dA-HJ-NPR-UW-Z](?![\p{L}\d])"#),
+        (.address, #"(?i)\b[\p{L}]{2,}(gatan|vägen|gränd|gränden|stigen|allén|backen|torget|plan|väg|gata)\s+\d{1,4}\b"#), (.address, #"(?i)\b\p{L}{2,}\s(gatan|vägen|gränd|gränden|stigen|allén|backen|torget|väg|gata)\s+\d{1,4}\b"#), (.address, #"\b(?:SE?-?\s?)?\d{3}\s\d{2}\s+\p{Lu}\p{L}{2,}"#),
+        (.person, #"(?<!\d)(19|20)?\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])[-+]\d{4}(?!\d)"#), (.phone, #"(?<!\d)(\+46|0046|0)\s?(\(0\))?\s?7[02369]([\s-]?\d){7}(?!\d)"#), (.phone, #"(?<![\d-])0\d{1,3}\s?-\s?\d{2,3}(\s?\d{2,3}){1,3}(?![\d-])"#), (.phone, #"\+46\s?(\(0\))?\s?\d{1,3}([\s-]?\d{2,3}){2,4}(?!\d)"#), (.mail, #"(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"#), (.plate, #"(?<![\p{L}\d])[A-HJ-PR-UW-Z]{3}\s?\d{2}[\dA-HJ-NPR-UW-Z](?![\p{L}\d])"#),
     ]
+    private static func isPerson(_ s: String) -> Bool {
+        guard s.count == 10 || (s.count == 12 && (s.hasPrefix("19") || s.hasPrefix("20"))) else { return false }
+        let d = s.suffix(10).compactMap(\.wholeNumberValue)
+        guard d.count == 10, (1...12).contains(d[2] * 10 + d[3]), (1...31).contains(d[4] * 10 + d[5]) else { return false }
+        return d.enumerated().reduce(0) { $0 + ($1.offset % 2 == 0 ? $1.element * 2 / 10 + $1.element * 2 % 10 : $1.element) } % 10 == 0
+    }
     /// `lines` as the device read them. A single line that is nothing but a plate counts as one, not "ABC 123" in a sentence.
     public static func found(_ lines: [String]) -> [Readable] {
         var out: [Readable] = []
@@ -241,6 +247,8 @@ public enum Readable: String, CaseIterable, Sendable {
                 return kind != .plate || l[r].count >= l.trimmed.count - 1
             }) { out.append(kind) }
         }
+        // A personal number written without its dash: the date and the check digit must both be right.
+        if !out.contains(.person), lines.contains(where: { l in l.split { !$0.isNumber }.contains { isPerson(String($0)) } }) { out.append(.person) }
         // The word and the number often stand on two lines.
         if !out.contains(.serial), zip(lines, lines.dropFirst()).contains(where: { ($0 + " " + $1).range(of: rules[0].1, options: .regularExpression) != nil && $1.contains(where: \.isNumber) }) { out.append(.serial) }
         return out

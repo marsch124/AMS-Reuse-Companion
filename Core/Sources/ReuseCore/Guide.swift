@@ -33,6 +33,19 @@ public enum Guide {
             "It is an estimate: look at the ad yourself before you pay.",
             "More has Before you pay; Settings has If it went wrong.",
         ]),
+        Part(id: "sell", title: "Sell", symbol: "megaphone.fill", hex: Paint.plum, lines: [
+            "Name it, take the photos in the tiles, and tap five answers.",
+            "Three prices come from what like it sold for on Tradera.",
+            "The ad stands ready in Swedish for each site; you copy it and put it up.",
+            "Something you marked as bought can be sold with one tap.",
+        ]),
+        Part(id: "buyers", title: "Buyers and money", symbol: "person.2.wave.2.fill", hex: Paint.pink, lines: [
+            "Switch on \"The ad is up\", then add everyone who writes.",
+            "Reserve keeps it for one buyer; Reply has short Swedish answers.",
+            "Hand it over only when the money is in your own Swish.",
+            "After Sold it says what you got and which ads to take down.",
+            "Proof keeps serial number, receipt and parcel with the sale.",
+        ]),
         Part(id: "paragon", title: "PARAGON", symbol: "folder.fill", hex: Paint.khaki, lines: [
             "Choose a project for the item under More details.",
             "Task sends the ad with its link to that project.",
@@ -63,6 +76,11 @@ public enum Guide {
         Sign(id: "range", symbol: "smallcircle.filled.circle", hex: Paint.blue, name: "Dot on a line", meaning: "This ad's price; most sales lie in the blue part"),
         Sign(id: "about", symbol: "info.circle", hex: Paint.blue, name: "i in a circle", meaning: "Explains the usual price and the risk"),
         Sign(id: "out", symbol: "arrow.up.right.square", hex: Paint.slate, name: "Arrow out of a square", meaning: "Opens a web page"),
+        Sign(id: "selling", symbol: "megaphone.fill", hex: Paint.plum, name: "Megaphone", meaning: "Something you sell"),
+        Sign(id: "reserved", symbol: "lock.fill", hex: Paint.plum, name: "Lock", meaning: "Reserved for this buyer"),
+        Sign(id: "sold", symbol: "checkmark.seal.fill", hex: Paint.plum, name: "Seal with a tick", meaning: "Sold"),
+        Sign(id: "guard", symbol: "hand.raised.fill", hex: Paint.plum, name: "Raised hand", meaning: "What to watch before you hand it over"),
+        Sign(id: "readable", symbol: "eye.trianglebadge.exclamationmark.fill", hex: Paint.slate, name: "Eye with a warning", meaning: "Something private can be read on this photo"),
         Sign(id: "sent", symbol: "checkmark.circle.fill", hex: Paint.khaki, name: "Tick in a circle", meaning: "A task was sent to PARAGON"),
     ]
 }

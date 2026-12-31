@@ -1,12 +1,12 @@
-# AMS Reuse Companion: specification (0.3)
+# AMS Reuse Companion: specification (0.4)
 
 ## 1. Purpose
-Less friction when buying second-hand. Selling comes in 0.4. One user, his own devices, iCloud between them.
+Less friction when buying and selling second-hand. One user, his own devices, iCloud between them.
 
 ## 2. Screens
-- **Mac:** three columns: Where to look, Item, Results. Settings in the app's Settings window (⌘,). Menus: New ⌘N, Add an Ad ⇧⌘N, Search ⌘↩, My List ⌘L, Compare Ads, Add a Site, Remove.
-- **iPad:** two columns: Item with Where to look, Results. Settings from the gear. In a narrow window it becomes the iPhone's layout.
-- **iPhone:** tabs Looking for, Results, Settings. Above the keys of Looking for: Back, Next, Search.
+- **Mac:** three columns: Where to look, Item, Results; Sell has two (section 11). Settings in the app's Settings window (⌘,). Menus: New ⌘N, Add an Ad ⇧⌘N, Search ⌘↩, My List ⌘L, Buy ⌘1, Sell ⌘2, New Sale ⌥⌘N, Compare Ads, Add a Site, Remove.
+- **iPad:** two columns: Item with Where to look, Results; or the sales and the open one. Settings from the gear. In a narrow window it becomes the iPhone's layout.
+- **iPhone:** tabs Looking for, Results, Sell, Settings. Above the keys of Looking for: Back, Next, Search.
 - **My list** (a page): every item, newest first, with the lowest fixed price of its ads (without broken, hidden, gone ones and those the search no longer finds), the number of ads, when Tradera was last searched, and "3 new", "2 cheaper". A tap opens the item. New; the bin removes (asks first; its ads go too). **Check all** searches the items one after the other: only the ads, and the start date of those not seen before. Sales and ratings follow when the item is opened. It stops when the key is refused, a limit is reached or there is no internet.
 - **First start:** three drawn pictures, once per device, only when there is no item here or in iCloud. Skip at any time.
 - **Undo** stands at the foot for 10 seconds after something was removed or hidden. **Settings, Removed** lists every removal, newest first; Put back brings back everything that went in the same moment (an item with its ads and what was said about them).
@@ -102,9 +102,37 @@ Kept ads and those he asked about, agreed on or bought stand first, then ads tha
 ## 10. PARAGON
 Reads its list of live projects (`share-projects.json`) and adds one line per task to its waiting list (`capture-outbox.jsonl`) in the shared app group. PARAGON files it when it next opens; without a project it goes to the Inbox. The same words for the same ad and project are filed once. Not on the device: no Task, no project field.
 
-## 11. Data
+## 11. Selling (since 0.4)
+**Where.** iPhone: the tab Sell, between Results and Settings. iPad and Mac: the switch Buy | Sell at the top of the first column; Sell shows the list and, beside it, the page. A page at least 740 points wide has two columns (left: what it is, photos, five questions, price, sites; right: buyers, ad, proof), else one. On one column a draft starts with what it is; a sale whose ad is up starts with its buyers; a sold one with what is left to do. The order is chosen when the page opens and does not change under the finger. Colour: plum. Sign: megaphone.
+
+**List.** Selling (newest first), You bought these (ads marked bought that have no sale), Sold (last sold first). A new sale is saved with the first thing said about it; an untouched one never is. A new sale starts with the sites of the last one, else Tradera, Blocket and Marketplace. mResell is not offered: it is a shop.
+
+**From something bought.** More, Sell it, or the list. Title from the ad, model and price when new from the item, price paid from "agreed", else the ad's price. The ad's title, seller and link are kept as where it came from. The same ad gives the same sale on every device.
+
+**Photos.** Tiles by kind of thing (computer, phone, camera, sound, bike, furniture, clothes, kitchen, tool, toy, other), "Another" for more. Camera (iPhone, iPad), Photos, or a file. Each picture is drawn anew: at most 2000 points on the long side, JPEG, without place and camera data. It is kept on the device first, read back, then sent to `Photos/<id>.jpg` in the app's iCloud folder; what could not be sent is tried again at the start and when the app comes to the front. A picture that has not arrived shows a wheel, later a crossed-out cloud, and is looked for again. The file of a removed photo stays, so that Removed and every safety copy can bring it back.
+Apple's text reader looks at each photo on the device. Serial number or IMEI, address, phone number, e-mail address, personal number or number plate: the photo stays out of the ad, with the reason. So does a photo not looked at yet, and every proof photo. He can switch each one on or off himself.
+
+**Five questions.** Condition, does it work, faults, what comes with it, how the buyer gets it (fetched, with a town; sent, with the freight he pays himself). One tap each, own words as well. "None" and "Only the thing itself" put the others out.
+
+**Price.** Sold items on Tradera with the rules of section 6: quick = lower quarter, fair = middle, start high = upper quarter, rounded to even sums. Needs at least as many sales as the usual price does. Only sales are fetched, no ads and no sellers, and at most once a day unless asked again. When the thing does not fully work a line says that these are prices for ones that do. His price; the lowest he takes, which is only in the reply "Lowest price".
+
+**What is left.** Price minus fee, minus freight he pays (only when it is sent). Tradera: 10% of the price, at least 3 and at most 200 kr (Tradera's own price list, read 31 Dec 2026; freight and extras are not part of it). Every other site: "Fee not known" until he types it or says there is none. Advice: only fetched, Blocket and Marketplace; can be sent and enough like it sold, Tradera.
+
+**The ad.** Title: what it is and the model. Text: condition, does it work, faults, what comes with it, fetching and freight, price when new, price. On Tradera without price and Swish, which have their own place there. Words the app knows are put into Swedish, others stay; so do well-known names and anything that belongs to a number (a7, 27 in). His own words are kept per site; when price or answers change later he chooses "Write it again" or "Keep mine". "Put my words into Swedish" uses Apple's model on the device where it knows Swedish; an answer that lost or added a number is thrown away. Nothing is ever posted by the app: he copies, opens the site and switches on "The ad is up".
+
+**Buyers.** Name, offer, site, when they can come, note. Order: reserved, then highest offer, then who wrote first; those he said no to last. Reserving one releases the others; if two devices reserved, the later one counts. Replies: still here, lowest price, it is yours, reserved, no thank you, sold; the fitting one is chosen first.
+
+**Not to be cheated.** For sale: nobody needs his card, BankID or a link to pay him. Reserved and fetched: hand over only when the money is in his own Swish. Reserved and sent: only when he sees the money. Buyer on Tradera: send it or hand it over only when Tradera itself says it is paid.
+
+**Proof.** Photos of serial number, receipt, packed parcel and parcel receipt; serial number, parcel number, sent and when. "Copy it all" gives a Swedish text for the site, the bank or the police.
+
+**Sold.** Price, where, to whom, what the site took where the app does not know it, and fetched or sent when both were offered. Fee and freight are kept as they were then. Sold somewhere else: no fee. Then: what he got, each ad to take down, each buyer still waiting. "Not sold after all" takes it back.
+
+## 12. Data
 One file, `reuse.json`, in the app's iCloud folder, merged record by record, and inside a record field by field: each field has the time of its own change, and the newest one wins. When a device still on 0.2 made the newer change, its whole record wins, as 0.2 itself does it, because 0.2 cannot say which fields it changed; a removal stays as a mark. Each device keeps its own full copy. An item removed on another device while it is open here leaves an empty page, never another item. One safety copy a day, 60 kept, each read back. Every record keeps the fields this version does not know and writes them back (since 0.2); unknown lists are merged record by record. A newer file says in `least` which format a version must know to write it; without it, or above this version, the file is shown but never written. Since 0.3 the file is format 2 with `least` 1: a device on 0.2 reads and saves it, and keeps what it does not know (what he said about ads, the new fields).
 - **First page:** says when iCloud Drive is off (with the way to switch it on), full, or has not answered, and when a change is waiting.
 
-## 12. Not in this version
-Selling (0.4). Reading the pages of Blocket, Marketplace or other sites: never.
+Format 3 since 0.4 (`least` 1): `sales`, `buyers` and `photos` are lists of their own. 0.2 and 0.3 keep them unread and unchanged and go on saving; tested with the real code of both. Removing a sale removes its buyers and photos with one shared moment, so that Undo and Removed bring all of them back.
+
+## 13. Not in this version
+Reading the pages of Blocket, Marketplace or other sites: never.

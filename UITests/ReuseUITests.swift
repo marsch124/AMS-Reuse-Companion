@@ -147,7 +147,7 @@ final class ReuseUITests: XCTestCase {
         reach(app, "buyer-add").tap()
         let who = el(app, "buyer-name"); XCTAssertTrue(who.waitForExistence(timeout: 10)); who.tap(); who.typeText("Kim"); el(app, "buyer-save").tap()
         let reserve = app.buttons["Reserve for Kim"]; XCTAssertTrue(reserve.waitForExistence(timeout: 10)); reach(reserve, app).tap()
-        XCTAssertTrue(el(app, "sale-guard").waitForExistence(timeout: 5)); XCTAssertTrue(el(app, "sale-guard").label.contains("your own Swish"), el(app, "sale-guard").label)
+        XCTAssertTrue(el(app, "sale-guard").waitForExistence(timeout: 5)); XCTAssertTrue(el(app, "sale-guard").label.hasPrefix("Hand it over only when Tradera itself"), el(app, "sale-guard").label)
         reach(app, "sale-sold").tap()
         XCTAssertTrue(el(app, "soldfor-save").waitForExistence(timeout: 10)); el(app, "soldfor-save").tap()
         XCTAssertTrue(el(app, "sale-got").waitForExistence(timeout: 10))

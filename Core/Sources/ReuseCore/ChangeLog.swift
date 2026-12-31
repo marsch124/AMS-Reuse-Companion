@@ -7,6 +7,28 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 }
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.4", date: "31 Dec 2026", new: [
+            "Sell: a new tab on the iPhone, and a switch Buy | Sell at the top left on iPad and Mac.",
+            "Three prices to choose from, quick, fair and start high, from what like it sold for on Tradera. Tap the line below them to choose which sales count.",
+            "What is left for you on each site. Tradera's fee is worked out: 10%, at least 3 and at most 200 kr. The other sites say \"Fee not known\" until you type it.",
+            "A line says which sites suit it best: fetched, or sent.",
+            "The ad in Swedish, from five questions with one tap each: condition, does it work, faults, what comes with it, how the buyer gets it.",
+            "Title and text to copy for each site. Change them as you like; if price or answers change later, the app says so and offers to write it again.",
+            "\"Put my words into Swedish\" where Apple Intelligence can write Swedish. It happens on your device.",
+            "Which photos to take: a tile for each, by kind of thing. Take it, choose it from Photos, or choose a file.",
+            "A photo on which an address, serial number, phone number, e-mail address, personal number or number plate can be read stays out of the ad, and the app says why.",
+            "Place and camera data are taken out of every photo.",
+            "Sell what you bought: an ad marked as bought has \"Sell it\" under More, and stands on the Sell page. Name, model and price paid are filled in.",
+            "Buyers next to each other: name, offer, site, when they can come, a note. Reserve keeps it for one.",
+            "Six short Swedish replies to copy: still here, lowest price, it is yours, reserved, no thank you, sold.",
+            "One line at the right step so that nobody cheats you, such as \"Hand it over only when you see the money in your own Swish\".",
+            "Proof: serial number, receipt, the packed parcel and its receipt stay with the sale. \"Copy it all, in Swedish\" gives everything as text.",
+            "Sold: what you got, which ads to take down, and whom to tell. \"Not sold after all\" brings it back.",
+        ], changed: [
+            "Removed and Safety copies also hold sales, buyers and photos.",
+            "On the Mac, Command 1 is Buy, Command 2 is Sell, and Option Command N starts a new sale.",
+            "Devices still on 0.2 or 0.3 go on saving. They do not show your sales, but keep them.",
+        ], fixed: []),
         ChangeEntry(version: "0.3", date: "30 Dec 2026", new: [
             "Paste stands right on Results: copy an ad's link, tap Paste, and the ad opens filled in. \"Save and add the next\" keeps the page open for the next one.",
             "Share, then Reuse: on iPhone and iPad an ad comes straight from Blocket, Marketplace or Safari. You choose the item; it waits there.",

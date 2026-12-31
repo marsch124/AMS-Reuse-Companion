@@ -216,7 +216,7 @@ final class Desk: ObservableObject {
     // MARK: What he sells
 
     @Published var saleID: String?
-    /// A new sale lives here until it has a name or a photo.
+    /// A new sale lives here until he has said the first thing about it.
     @Published private var saleDraft: Sale?
     func sale(_ id: String, _ store: Store) -> Sale? { store.data.sale(id) ?? (saleDraft?.id == id ? saleDraft : nil) }
     func openSale(_ id: String) { tab = .sell; saleID = id }
@@ -224,8 +224,12 @@ final class Desk: ObservableObject {
     func editSale(_ id: String, _ store: Store, _ body: (inout Sale) -> Void) {
         if store.data.sale(id) != nil { store.editSale(id, body); return }
         guard var s = saleDraft, s.id == id else { return }
-        body(&s); saleDraft = s
-        if !s.isBlank { _ = keepSale(id, store) }
+        let old = s
+        body(&s)
+        guard s != old else { return }
+        saleDraft = s
+        // One answer is enough: nothing he tapped is lost.
+        _ = keepSale(id, store)
     }
     /// True when the sale is in the file.
     func keepSale(_ id: String, _ store: Store) -> Bool {

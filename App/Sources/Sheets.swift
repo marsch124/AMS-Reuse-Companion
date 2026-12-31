@@ -281,18 +281,20 @@ struct SoldSheet: View {
     @EnvironmentObject private var market: Market
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        let thing = saleID.flatMap { store.data.sale($0)?.asThing } ?? desk.thing(store), found = market.found[thing.id], usual = found?.usual(for: thing)
+        let thing = saleID.flatMap { store.data.sale($0)?.asThing } ?? (saleID == nil ? desk.thing(store) : Thing()), found = market.found[thing.id], usual = found?.usual(for: thing)
         let wanted = LeftOut.Wanted(Search.words(thing))
         let sold = (found?.sold ?? []).filter { $0.price > 0 }.sorted { ($0.day, $0.id) > ($1.day, $1.id) }.map { (sale: $0, out: LeftOut.reason($0, for: thing, wanted)) }
         let counted = sold.filter { $0.out == nil }, left = sold.filter { $0.out != nil }
         NavigationStack {
             List {
+                if let saleID, store.data.sale(saleID) == nil { Text("This sale was removed on another device.").foregroundStyle(.secondary) } else {
                 VStack(alignment: .leading, spacing: 6) {
                     if let usual { Text("Usually sold for \(Money.text(usual.price))").font(.headline); PriceRange(usual: usual) } else { Text("Too few sales to say").font(.headline) }
                     Text("The middle of the ticked sales on Tradera in the last \(found?.period ?? "4 months"). Untick one that is not the same thing.").font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }.padding(.vertical, 2)
                 Section { ForEach(counted, id: \.sale.id) { row($0.sale, nil, thing) } } header: { PartHeading(text: count(counted.count, "sale"), symbol: "chart.bar.fill", colour: Theme.results) }
                 if !left.isEmpty { Section { ForEach(left, id: \.sale.id) { row($0.sale, $0.out, thing) } } header: { PartHeading(text: "Left out", symbol: "minus.circle.fill", colour: Theme.new) } }
+                }
             }
             .tightPage().navigationTitle("Sold for").inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Text("Done").foregroundStyle(.white) }.mainButton().keyboardShortcut(.cancelAction).accessibilityIdentifier("sold-done") } }

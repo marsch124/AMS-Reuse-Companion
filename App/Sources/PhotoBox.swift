@@ -56,17 +56,15 @@ final class PhotoBox: ObservableObject {
         for p in photos { if let n = p.file, await files.load(n, cloud: store.photoFolder) != nil { out.append(PhotoFiles.local.appendingPathComponent(n)) } }
         return out
     }
-    /// Brings to iCloud what is only here (taken without internet, or iCloud was off), and clears away what was removed long ago.
+    /// Brings to iCloud what is only here (taken without internet, or iCloud was off). A removed
+    /// photo's picture stays: Removed and the safety copies can bring it back at any time.
     func send(_ store: Store) {
         guard !store.isTestRun, store.fileState == .ready, let cloud = store.photoFolder else { return }
-        let have = sent, waiting = store.data.photos.filter { !$0.isRemoved && !have.contains($0.id) }.compactMap { p in p.file.map { (p.id, $0) } }
-        // As long as the oldest safety copy could still bring the record back, its picture stays.
-        let old = Date().addingTimeInterval(-90 * 86400), gone = store.data.photos.filter { ($0.meta.deletedAt ?? .distantFuture) < old }.compactMap(\.file)
-        guard !waiting.isEmpty || !gone.isEmpty else { return }
+        let have = sent, waiting = store.data.photos.filter { !$0.isRemoved && !have.contains($0.id) && store.data.sale($0.saleID) != nil }.compactMap { p in p.file.map { (p.id, $0) } }
+        guard !waiting.isEmpty else { return }
         let files = self.files, hold = BackgroundHold("Send photos to iCloud")
         Task {
             for (id, name) in waiting where await files.send(name, to: cloud) { sent.insert(id) }
-            for name in gone { await files.remove(name, cloud: cloud) }
             hold.end()
         }
     }
@@ -138,11 +136,6 @@ actor PhotoFiles {
         var ok = false
         coordinate { c, err in c.coordinate(writingItemAt: there, options: [], error: err) { ok = (try? d.write(to: $0, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil } }
         return ok
-    }
-    func remove(_ name: String, cloud: URL) {
-        let fm = FileManager.default, there = cloud.appendingPathComponent(name)
-        try? fm.removeItem(at: Self.local.appendingPathComponent(name))
-        if fm.fileExists(atPath: there.path) { coordinate { c, err in c.coordinate(writingItemAt: there, options: .forDeleting, error: err) { try? fm.removeItem(at: $0) } } }
     }
     /// Given up after 20 seconds: iCloud not answering never holds up the pictures after it.
     private func coordinate(_ body: (NSFileCoordinator, NSErrorPointer) -> Void) {

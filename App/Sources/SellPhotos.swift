@@ -51,7 +51,6 @@ struct PhotosPart: View {
                 }
             }.listRowBackground(Theme.card)
         } header: { HStack { PartHeading(text: "Photos", symbol: "photo.fill", colour: Theme.services); Spacer(); Text("\(have) of \(wanted.count)").font(.subheadline).foregroundStyle(.secondary).textCase(nil).accessibilityIdentifier("photo-count") } }
-        .alert(photos.problem == .notKept ? "The photo could not be kept" : "This file is not a photo", isPresented: Binding(get: { photos.problem != nil && desk.sheet == nil }, set: { if !$0 { photos.problem = nil } })) { Button("OK", role: .cancel) {} } message: { Text(photos.problem == .notKept ? "This \(Device.word) may be full. Nothing was added." : "Choose another one.") }
     }
 }
 
@@ -146,7 +145,7 @@ struct PhotoSheet: View {
                     } footer: {
                         if !p.warnings.isEmpty { Text("On it can be read: \(p.warnings.map(\.title).formatted(.list(type: .and))). A cropped copy is safer for the ad.").accessibilityIdentifier("photo-reads") }
                         else if p.kind.isProof { Text("Proof stays with you unless you switch it on here.") }
-                        else if p.reads != nil { Text("The app found no address, number or name plate on it. Look yourself too.") }
+                        else if p.reads != nil { Text("The app found no address, phone, serial or personal number on it. It does not look for names, so look yourself too.") }
                     }
                     Section { RemoveButton(text: "Remove this photo") { ask = true }.accessibilityIdentifier("photo-remove") }
                 } else { Text("This photo was removed.").foregroundStyle(.secondary) }

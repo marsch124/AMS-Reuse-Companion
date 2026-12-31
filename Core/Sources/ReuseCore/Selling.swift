@@ -42,18 +42,31 @@ public enum WhereToSell {
 public enum AdWriter {
     private static let phrases: [(String, String)] = [("road bike", "racercykel"), ("mountain bike", "mountainbike"), ("electric bike", "elcykel"), ("kids bike", "barncykel"), ("coffee grinder", "kaffekvarn"), ("coffee machine", "kaffemaskin"), ("coffee maker", "kaffebryggare"), ("espresso machine", "espressomaskin"), ("coffee table", "soffbord"), ("dining table", "matbord"), ("office chair", "kontorsstol"), ("desk lamp", "skrivbordslampa"), ("floor lamp", "golvlampa"), ("table lamp", "bordslampa"), ("vacuum cleaner", "dammsugare"), ("washing machine", "tvättmaskin"), ("running shoes", "löparskor"), ("hard drive", "hårddisk"), ("bottle holders", "flaskställ"), ("bottle holder", "flaskställ"), ("sewing machine", "symaskin"), ("lawn mower", "gräsklippare"), ("chest of drawers", "byrå"), ("in good shape", "i fint skick"), ("as new", "som ny")]
     private static let small: [String: String] = ["size": "storlek", "with": "med", "and": "och", "without": "utan", "inch": "tum", "inches": "tum", "new": "ny", "old": "gammal", "two": "två", "three": "tre", "four": "fyra", "one": "en", "on": "på", "the": "", "a": "", "an": "", "scratch": "repa", "scratches": "repor", "dent": "märke", "frame": "ram", "receipt": "kvitto", "charger": "laddare", "box": "kartong", "cable": "kabel", "cables": "kablar", "battery": "batteri", "from": "från", "in": "i", "of": "av"]
+    /// Names that look like plain English.
+    private static let names = ["new balance", "the north face", "north face", "xbox one", "xbox series", "one plus", "oneplus", "apple watch", "galaxy watch", "pixel watch", "box spring", "google home", "magic mouse", "magic keyboard", "on cloud", "on one", "the ordinary", "of sweden"]
+    private static let little: Set<String> = ["on", "in", "one", "a", "an", "the", "of", "new", "from"]
     /// Word for word, and only words it knows: names, numbers and Swedish stay as they are.
-    public static func swedish(_ text: String) -> String {
-        var t = " " + text.trimmed + " "
+    /// In a title, little words are left alone: there they are most often part of a name.
+    public static func swedish(_ text: String, inTitle: Bool = false) -> String {
+        var t = " " + (inTitle ? text.trimmed.replacingOccurrences(of: #"(?i)^(a|an|the)\s+(?=\p{Ll})(?!north face|ordinary)"#, with: "", options: .regularExpression) : text.trimmed) + " "
         for (en, sv) in phrases { t = t.replacingOccurrences(of: #"(?i)(?<!\p{L})"# + en + #"(?!\p{L})"#, with: sv, options: .regularExpression) }
         guard let re = try? NSRegularExpression(pattern: #"\p{L}+"#) else { return text }
+        let kept = names.flatMap { n -> [Range<String.Index>] in
+            var found: [Range<String.Index>] = [], at = t.startIndex
+            while let r = t.range(of: #"(?<!\p{L})"# + n + #"(?!\p{L})"#, options: [.regularExpression, .caseInsensitive], range: at..<t.endIndex) { found.append(r); at = r.upperBound }
+            return found
+        }
         var out = "", from = t.startIndex
         for m in re.matches(in: t, range: NSRange(t.startIndex..., in: t)) {
             guard let r = Range(m.range, in: t) else { continue }
             out += t[from..<r.lowerBound]; from = r.upperBound
             let w = String(t[r]), low = w.lowercased()
+            // "a7", "a4", "27 in": a word that belongs to a number is no word.
+            let before = t[..<r.lowerBound].last, after = t[r.upperBound...].first
+            let byNumber = before?.isNumber == true || after?.isNumber == true || before == "-" || after == "-" || (low == "in" && String(t[..<r.lowerBound]).trimmed.last?.isNumber == true)
             // "On" and "In" inside a name stay: only small letters count there.
-            out += (w == low || !["on", "in", "one", "a", "an", "the", "of", "new"].contains(low)) ? small[low] ?? Search.swedishWord(for: low) ?? w : w
+            let isName = byNumber || kept.contains { $0.overlaps(r) } || (little.contains(low) && (inTitle || w != low))
+            out += isName ? w : small[low] ?? Search.swedishWord(for: low) ?? w
         }
         out += t[from...]
         return out.replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression).trimmed
@@ -63,7 +76,7 @@ public enum AdWriter {
         (ids.compactMap { id in list.first { $0.id == id }?.swedish } + [swedish(words).trimmingCharacters(in: CharacterSet(charactersIn: " .,;\n"))]).filter { !$0.isEmpty }.joined(separator: ", ")
     }
     private static func name(_ s: Sale) -> String {
-        let what = swedish(s.title), model = s.model.trimmed
+        let what = swedish(s.title, inTitle: true), model = s.model.trimmed
         return model.isEmpty || what.lowercased().contains(model.lowercased()) ? what : what.isEmpty ? model : what + ", " + model
     }
     public static func title(_ s: Sale) -> String { capital(name(s)) }
@@ -122,9 +135,9 @@ public enum Reply: String, CaseIterable, Identifiable, Sendable {
         }
     }
     /// What fits now, first.
-    public static func fitting(_ stage: SaleStage, buyer: Buyer?) -> Reply {
+    public static func fitting(_ stage: SaleStage, buyer: Buyer?, isReserved: Bool) -> Reply {
         if stage == .sold { return .gone }
-        if buyer?.answered == .reserved { return .agreed }
+        if isReserved { return .agreed }
         if buyer?.answered == .no { return .no }
         return stage == .reserved ? .reserved : .here
     }
@@ -137,7 +150,7 @@ public enum SellerGuard {
         case .draft: return nil
         case .forSale: return "Nobody needs your card, your BankID or a link to pay you. If a buyer asks for one, stop."
         case .reserved:
-            if reserved?.site == Site.tradera.id { return "Send it only when Tradera itself says it is paid. Look there, not in an e-mail." }
+            if reserved?.site == Site.tradera.id { return (s.sends ? "Send it" : "Hand it over") + " only when Tradera itself says it is paid. Look there, not in an e-mail." }
             return s.pickup || !s.sends ? "Hand it over only when you see the money in your own Swish, not on the buyer's screen." : "Send it only when you see the money in your own Swish or bank."
         case .sold: return nil
         }
@@ -152,22 +165,27 @@ public enum SaleProof {
         func add(_ name: String, _ v: String) { if !v.trimmed.isEmpty { out.append("\(name): \(v.trimmed)") } }
         add("Serienummer", s.serial); add("Skick", s.conditions.swedish)
         let faults = (s.faults.compactMap { id in Phrase.faults.first { $0.id == id }?.swedish } + [AdWriter.swedish(s.faultWords)]).filter { !$0.isEmpty }.joined(separator: ", ")
-        add("Fel som köparen fick veta", faults)
+        add("Kända fel", faults)
         add("Såld på", siteName); add("Köpare", buyer?.name ?? ""); if let p = s.sold { add("Pris", Money.text(p)) }; if let d = s.soldAt { add("Såld", day(d)) }
         add("Paketnummer", s.parcel); if let d = s.sentAt { add("Skickad", day(d)) }
         if !photos.isEmpty { add("Bilder", photos.map { day($0.meta.createdAt) }.first.map { "\(photos.count), den första \($0)" } ?? "") }
+        let ad = AdWriter.now(s, site: s.soldSite.isEmpty ? s.up.first ?? Site.blocket.id : s.soldSite)
+        out.append("\nAnnonsens text:\n\(ad.title)\n\(ad.text)")
         return out.joined(separator: "\n")
     }
 }
 public extension Sale {
     /// Marks it sold. The fee as it was then is kept, so a later price list changes nothing.
-    mutating func sell(for kr: Int?, on site: String, to buyer: String, at: Date = .stamp) {
+    /// `fee`: what he typed for a site whose fee the app does not know. Sold somewhere else, to a friend say, costs nothing.
+    /// `sent`: it went by post, so the freight he pays counts.
+    mutating func sell(for kr: Int?, on site: String, to buyer: String, fee: Int? = nil, sent: Bool? = nil, at: Date = .stamp) {
         sold = kr; soldSite = site; soldTo = buyer; if soldAt == nil { soldAt = at }
-        soldFee = kr.flatMap { Net.of(self, on: site, price: $0)?.fee }
+        soldFee = site.isEmpty ? 0 : site == Site.tradera.id ? kr.map(Net.traderaFee) : fee ?? fees[site]
+        soldFreight = sent ?? (sends && !pickup) ? max(0, freight ?? 0) : 0
     }
-    mutating func unsell() { sold = nil; soldAt = nil; soldSite = ""; soldTo = ""; soldFee = nil }
+    mutating func unsell() { sold = nil; soldAt = nil; soldSite = ""; soldTo = ""; soldFee = nil; soldFreight = nil }
     /// What he got, after fee and freight.
-    var got: Net? { sold.map { Net(price: $0, fee: soldFee, freight: sends ? max(0, freight ?? 0) : 0) } }
+    var got: Net? { sold.map { Net(price: $0, fee: soldFee, freight: soldFreight ?? 0) } }
     mutating func setUp(_ site: String, _ on: Bool) {
         up.removeAll { $0 == site }; down.removeAll { $0 == site }
         if on { up.append(site); if !sites.contains(site) { sites.append(site) } } else { down.append(site) }

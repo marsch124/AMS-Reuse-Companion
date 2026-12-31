@@ -362,7 +362,8 @@ final class Market: ObservableObject {
     /// Only what like it sold for, for something he sells. Kept for a day; no ads and no sellers are read.
     func prices(_ thing: Thing, again: Bool = false) {
         let id = thing.id, words = Search.words(thing)
-        guard hasKey, !words.isEmpty, !readingSold.contains(id) else { return }
+        // A running read for other words gives way to this one.
+        guard hasKey, !words.isEmpty, !(readingSold.contains(id) && found[id]?.askedWords == words) else { return }
         recall(id)
         if let f = found[id], f.askedWords == words, !f.soldMissing, !again, Date().timeIntervalSince(f.soldAt ?? .distantPast) < 86400 { return }
         if isTest {
