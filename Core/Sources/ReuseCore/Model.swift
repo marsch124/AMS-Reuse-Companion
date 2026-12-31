@@ -292,7 +292,7 @@ public extension String {
 
 public struct ReuseData: Codable, Equatable, Sendable {
     /// Raised by one whenever a stored field is added.
-    public static let currentFormat = 2
+    public static let currentFormat = 3
     /// The oldest format whose meaning this version still writes.
     public static let leastFormat = 1
     public var format: Int
@@ -306,16 +306,23 @@ public struct ReuseData: Codable, Equatable, Sendable {
     public var sites: [Site]
     /// What he said about single ads (since 0.3).
     public var marks: [Mark]
+    /// What he sells, who wrote about it, and the photos (since 0.4).
+    public var sales: [Sale]
+    public var buyers: [Buyer]
+    public var photos: [Photo]
     /// Entries this version cannot read, kept exactly as they are.
     public var unreadableThings: [JSONValue] = []
     public var unreadableFinds: [JSONValue] = []
     public var unreadableSites: [JSONValue] = []
     public var unreadableMarks: [JSONValue] = []
+    public var unreadableSales: [JSONValue] = []
+    public var unreadableBuyers: [JSONValue] = []
+    public var unreadablePhotos: [JSONValue] = []
 
-    public init(things: [Thing] = [], finds: [Find] = [], sites: [Site] = [], marks: [Mark] = []) {
-        format = ReuseData.currentFormat; least = ReuseData.leastFormat; self.things = things; self.finds = finds; self.sites = sites; self.marks = marks
+    public init(things: [Thing] = [], finds: [Find] = [], sites: [Site] = [], marks: [Mark] = [], sales: [Sale] = [], buyers: [Buyer] = [], photos: [Photo] = []) {
+        format = ReuseData.currentFormat; least = ReuseData.leastFormat; self.things = things; self.finds = finds; self.sites = sites; self.marks = marks; self.sales = sales; self.buyers = buyers; self.photos = photos
     }
-    enum CodingKeys: String, CodingKey, CaseIterable { case format, least, things, finds, sites, marks }
+    enum CodingKeys: String, CodingKey, CaseIterable { case format, least, things, finds, sites, marks, sales, buyers, photos }
     public init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         format = try c.get(.format, 1); least = try c.opt(.least)
@@ -324,7 +331,11 @@ public struct ReuseData: Codable, Equatable, Sendable {
         let f: (items: [Find], unreadable: [JSONValue]) = try c.lossy(.finds)
         let s: (items: [Site], unreadable: [JSONValue]) = try c.lossy(.sites)
         let m: (items: [Mark], unreadable: [JSONValue]) = try c.lossy(.marks)
+        let sa: (items: [Sale], unreadable: [JSONValue]) = try c.lossy(.sales)
+        let b: (items: [Buyer], unreadable: [JSONValue]) = try c.lossy(.buyers)
+        let p: (items: [Photo], unreadable: [JSONValue]) = try c.lossy(.photos)
         marks = m.items; unreadableMarks = m.unreadable
+        sales = sa.items; unreadableSales = sa.unreadable; buyers = b.items; unreadableBuyers = b.unreadable; photos = p.items; unreadablePhotos = p.unreadable
         things = t.items; unreadableThings = t.unreadable
         finds = f.items; unreadableFinds = f.unreadable
         sites = s.items; unreadableSites = s.unreadable
@@ -341,6 +352,12 @@ public struct ReuseData: Codable, Equatable, Sendable {
         for x in sites { try s.encode(x) }; for x in unreadableSites { try s.encode(x) }
         var m = c.nestedUnkeyedContainer(forKey: .marks)
         for x in marks { try m.encode(x) }; for x in unreadableMarks { try m.encode(x) }
+        var sa = c.nestedUnkeyedContainer(forKey: .sales)
+        for x in sales { try sa.encode(x) }; for x in unreadableSales { try sa.encode(x) }
+        var b = c.nestedUnkeyedContainer(forKey: .buyers)
+        for x in buyers { try b.encode(x) }; for x in unreadableBuyers { try b.encode(x) }
+        var p = c.nestedUnkeyedContainer(forKey: .photos)
+        for x in photos { try p.encode(x) }; for x in unreadablePhotos { try p.encode(x) }
     }
 
     /// A file only a newer version understands: this version shows it but never writes over it. A newer file that says
@@ -401,10 +418,16 @@ public struct ReuseData: Codable, Equatable, Sendable {
         out.finds = mergeRecords(a.finds, b.finds)
         out.sites = mergeRecords(a.sites, b.sites)
         out.marks = mergeRecords(a.marks, b.marks)
+        out.sales = mergeRecords(a.sales, b.sales)
+        out.buyers = mergeRecords(a.buyers, b.buyers)
+        out.photos = mergeRecords(a.photos, b.photos)
         out.unreadableThings = keepOnce(a.unreadableThings + b.unreadableThings)
         out.unreadableFinds = keepOnce(a.unreadableFinds + b.unreadableFinds)
         out.unreadableSites = keepOnce(a.unreadableSites + b.unreadableSites)
         out.unreadableMarks = keepOnce(a.unreadableMarks + b.unreadableMarks)
+        out.unreadableSales = keepOnce(a.unreadableSales + b.unreadableSales)
+        out.unreadableBuyers = keepOnce(a.unreadableBuyers + b.unreadableBuyers)
+        out.unreadablePhotos = keepOnce(a.unreadablePhotos + b.unreadablePhotos)
         return out
     }
     private static func keepOnce(_ list: [JSONValue]) -> [JSONValue] {

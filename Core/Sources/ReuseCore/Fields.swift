@@ -78,6 +78,7 @@ public struct Removal: Identifiable, Equatable, Sendable {
     public var at: Date
     public var title: String
     public var things: Int, finds: Int, sites: Int
+    public var sales = 0, buyers = 0, photos = 0
     public var id: Date { at }
 }
 public extension ReuseData {
@@ -87,12 +88,15 @@ public extension ReuseData {
         func note(_ at: Date?, _ title: String, _ add: (inout Removal) -> Void, first: Bool) {
             guard let at else { return }
             var r = out[at] ?? Removal(at: at, title: "", things: 0, finds: 0, sites: 0)
-            if r.title.isEmpty || first && r.things == 0 { r.title = title }
+            if r.title.isEmpty || first && r.things == 0 && r.sales == 0 { r.title = title }
             add(&r); out[at] = r
         }
         for t in things where !t.isBlank { note(t.meta.deletedAt, t.title, { $0.things += 1 }, first: true) }
         for f in finds { note(f.meta.deletedAt, f.title.trimmed.isEmpty ? "Ad without a name" : f.title, { $0.finds += 1 }, first: false) }
         for s in sites { note(s.meta.deletedAt, s.name, { $0.sites += 1 }, first: false) }
+        for s in sales where !s.isBlank { note(s.meta.deletedAt, s.name, { $0.sales += 1 }, first: true) }
+        for b in buyers { note(b.meta.deletedAt, b.title, { $0.buyers += 1 }, first: false) }
+        for p in photos { note(p.meta.deletedAt, "Photo: " + p.kind.title, { $0.photos += 1 }, first: false) }
         return out.values.sorted { $0.at > $1.at }
     }
     /// Puts back everything of one removal. An ad whose item was removed another time brings its item with it.
@@ -103,13 +107,19 @@ public extension ReuseData {
         for i in things.indices where things[i].meta.deletedAt == at || (things[i].isRemoved && owners.contains(things[i].id)) { back(&things[i]) }
         for i in sites.indices where sites[i].meta.deletedAt == at { back(&sites[i]) }
         for i in marks.indices where marks[i].meta.deletedAt == at { back(&marks[i]) }
+        for i in buyers.indices where buyers[i].meta.deletedAt == at { back(&buyers[i]); owners.insert(buyers[i].saleID) }
+        for i in photos.indices where photos[i].meta.deletedAt == at { back(&photos[i]); owners.insert(photos[i].saleID) }
+        for i in sales.indices where sales[i].meta.deletedAt == at || (sales[i].isRemoved && owners.contains(sales[i].id)) { back(&sales[i]) }
     }
     /// Removes records with one and the same moment, so they can be put back together.
-    mutating func remove(things t: Set<String> = [], finds f: Set<String> = [], sites s: Set<String> = [], now: Date = .stamp) {
+    mutating func remove(things t: Set<String> = [], finds f: Set<String> = [], sites s: Set<String> = [], sales sa: Set<String> = [], buyers b: Set<String> = [], photos p: Set<String> = [], now: Date = .stamp) {
         func gone<T: Record>(_ r: inout T) { r.meta.deletedAt = now; r.meta.move(to: max(now, r.meta.modifiedAt.addingTimeInterval(0.001).toMillisecond)) }
         for i in things.indices where t.contains(things[i].id) && !things[i].isRemoved { gone(&things[i]) }
         for i in finds.indices where (f.contains(finds[i].id) || t.contains(finds[i].thingID)) && !finds[i].isRemoved { gone(&finds[i]) }
         for i in sites.indices where s.contains(sites[i].id) && !sites[i].isRemoved { gone(&sites[i]) }
         for i in marks.indices where t.contains(marks[i].thingID) && !marks[i].isRemoved { gone(&marks[i]) }
+        for i in sales.indices where sa.contains(sales[i].id) && !sales[i].isRemoved { gone(&sales[i]) }
+        for i in buyers.indices where (b.contains(buyers[i].id) || sa.contains(buyers[i].saleID)) && !buyers[i].isRemoved { gone(&buyers[i]) }
+        for i in photos.indices where (p.contains(photos[i].id) || sa.contains(photos[i].saleID)) && !photos[i].isRemoved { gone(&photos[i]) }
     }
 }

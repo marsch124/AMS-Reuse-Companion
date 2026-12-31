@@ -5,10 +5,10 @@ import Foundation
 
 public extension ReuseData {
     /// How many of every kind, for proving a copy or a file.
-    struct Counts: Equatable, Sendable { public var things = 0, finds = 0, sites = 0, marks = 0, unreadable = 0, unknown = 0 }
+    struct Counts: Equatable, Sendable { public var things = 0, finds = 0, sites = 0, marks = 0, sales = 0, buyers = 0, photos = 0, unreadable = 0, unknown = 0 }
     var counts: Counts {
-        Counts(things: things.count, finds: finds.count, sites: sites.count, marks: marks.count,
-               unreadable: unreadableThings.count + unreadableFinds.count + unreadableSites.count + unreadableMarks.count, unknown: extra.count)
+        Counts(things: things.count, finds: finds.count, sites: sites.count, marks: marks.count, sales: sales.count, buyers: buyers.count, photos: photos.count,
+               unreadable: unreadableThings.count + unreadableFinds.count + unreadableSites.count + unreadableMarks.count + unreadableSales.count + unreadableBuyers.count + unreadablePhotos.count, unknown: extra.count)
     }
     /// No record of any kind. A file that holds nothing is never written: it could only ever replace something.
     var holdsNothing: Bool { counts == Counts() }
@@ -39,9 +39,10 @@ public enum DataGuard {
             }
             out[keyPath: path] = list
         }
-        go(\.things); go(\.finds); go(\.sites); go(\.marks)
+        go(\.things); go(\.finds); go(\.sites); go(\.marks); go(\.sales); go(\.buyers); go(\.photos)
         let both = ReuseData.merged(current, copy)
         out.unreadableThings = both.unreadableThings; out.unreadableFinds = both.unreadableFinds; out.unreadableSites = both.unreadableSites; out.unreadableMarks = both.unreadableMarks
+        out.unreadableSales = both.unreadableSales; out.unreadableBuyers = both.unreadableBuyers; out.unreadablePhotos = both.unreadablePhotos
         out.format = both.format; out.least = both.least; out.extra = both.extra
         return Restored(data: out, removed: removed, broughtBack: back)
     }

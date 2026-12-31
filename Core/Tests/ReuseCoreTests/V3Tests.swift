@@ -11,13 +11,13 @@ final class V3Tests: XCTestCase {
         let old = try JSONDecoder.app.decode(ReuseData.self, from: Data(raw02.utf8))
         XCTAssertEqual(old.finds[0].payment, .first); XCTAssertNil(old.finds[0].meets)
         var mine = ReuseData.merged(ReuseData(), old)
-        XCTAssertEqual(mine.format, 2); XCTAssertEqual(mine.least, 1); XCTAssertFalse(mine.isFromNewerVersion)
+        XCTAssertEqual(mine.format, 3); XCTAssertEqual(mine.least, 1); XCTAssertFalse(mine.isFromNewerVersion)
         mine.marks = [Mark(thingID: "t", ad: "find-f")]
         var t = mine.things[0]; t.priceTo = 900; mine.things[0] = t.stamped(from: mine.things[0], now: Date("2026-12-30T11:00:00Z", strategyISO: ()))
         let written = try JSONEncoder.app.encode(mine)
         let o = try XCTUnwrap(JSONSerialization.jsonObject(with: written) as? [String: Any])
         // What 0.2 checks before it writes: `least` is not above its own format, 1.
-        XCTAssertEqual(o["format"] as? Int, 2); XCTAssertEqual(o["least"] as? Int, 1)
+        XCTAssertEqual(o["format"] as? Int, 3); XCTAssertEqual(o["least"] as? Int, 1)
         // 0.2 changes the model later. It keeps what it does not know and gives only the record a new time.
         var things = o["things"] as! [[String: Any]]; things[0]["model"] = "Desk lamp"
         var meta = things[0]["meta"] as! [String: Any]; meta["modifiedAt"] = "2026-12-30T12:00:00.000Z"; things[0]["meta"] = meta

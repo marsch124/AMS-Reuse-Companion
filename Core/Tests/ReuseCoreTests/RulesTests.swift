@@ -187,21 +187,21 @@ final class SafetyTests: XCTestCase {
     }
     /// A file from a later version that lets this one write: every unknown thing comes back out as it went in.
     func testWhatANewerVersionAddedIsKept() throws {
-        let raw = #"{"format":2,"least":1,"sales":[{"id":"s1","meta":{"modifiedAt":"2026-12-30T10:00:00.000Z"},"kr":4}],"things":[{"id":"a","model":"x","kept":true,"meta":{"createdAt":"2026-12-30T10:00:00.000Z","modifiedAt":"2026-12-30T10:00:00.000Z","by":"Mac"}}],"finds":[{"id":"f","thingID":"a","stand":"asked"}],"sites":[]}"#
+        let raw = #"{"format":4,"least":1,"later":[{"id":"s1","meta":{"modifiedAt":"2026-12-30T10:00:00.000Z"},"kr":4}],"things":[{"id":"a","model":"x","kept":true,"meta":{"createdAt":"2026-12-30T10:00:00.000Z","modifiedAt":"2026-12-30T10:00:00.000Z","by":"Mac"}}],"finds":[{"id":"f","thingID":"a","stand":"asked"}],"sites":[]}"#
         var d = try JSONDecoder.app.decode(ReuseData.self, from: Data(raw.utf8))
         XCTAssertFalse(d.isFromNewerVersion)
         d.things[0].model = "y"
         let back = try JSONDecoder.app.decode(ReuseData.self, from: JSONEncoder.app.encode(ReuseData.merged(d, d)))
-        XCTAssertEqual(back, d); XCTAssertEqual(back.format, 2); XCTAssertEqual(back.things[0].extra["kept"], .bool(true)); XCTAssertEqual(back.things[0].meta.extra["by"], .string("Mac"))
+        XCTAssertEqual(back, d); XCTAssertEqual(back.format, 4); XCTAssertEqual(back.things[0].extra["kept"], .bool(true)); XCTAssertEqual(back.things[0].meta.extra["by"], .string("Mac"))
         XCTAssertEqual(back.finds[0].extra["stand"], .string("asked"))
         // Two devices changed the unknown list: the newest of each record stays, whichever side is asked first.
         var other = d
-        other.extra["sales"] = .array([.object(["id": .string("s1"), "meta": .object(["modifiedAt": .string("2026-12-30T11:00:00.000Z")]), "kr": .number(9)]), .object(["id": .string("s2")])])
+        other.extra["later"] = .array([.object(["id": .string("s1"), "meta": .object(["modifiedAt": .string("2026-12-30T11:00:00.000Z")]), "kr": .number(9)]), .object(["id": .string("s2")])])
         let one = ReuseData.merged(d, other), two = ReuseData.merged(other, d)
-        guard case .array(let list)? = one.extra["sales"] else { return XCTFail("the list is gone") }
-        XCTAssertEqual(list.count, 2); XCTAssertEqual(list[0]["kr"], .number(9)); XCTAssertEqual(two.extra["sales"], one.extra["sales"])
-        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":3,"things":[]}"#.utf8)).isFromNewerVersion, "without permission it stays locked")
-        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":4,"least":3}"#.utf8)).isFromNewerVersion)
+        guard case .array(let list)? = one.extra["later"] else { return XCTFail("the list is gone") }
+        XCTAssertEqual(list.count, 2); XCTAssertEqual(list[0]["kr"], .number(9)); XCTAssertEqual(two.extra["later"], one.extra["later"])
+        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":4,"things":[]}"#.utf8)).isFromNewerVersion, "without permission it stays locked")
+        XCTAssertTrue(try JSONDecoder.app.decode(ReuseData.self, from: Data(#"{"format":5,"least":4}"#.utf8)).isFromNewerVersion)
         XCTAssertEqual(ReuseData.sample().least, 1, "a device on 0.2 may go on saving")
     }
     func testRestoreHolds() {

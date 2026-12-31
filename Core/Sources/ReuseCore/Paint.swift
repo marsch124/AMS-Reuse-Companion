@@ -1,11 +1,11 @@
 import Foundation
 
 /// The paint box. No teal. Green, amber and red say how risky something is and nothing else (red also for alarms).
-/// Purple is Tradera's alone. Every other part, field and site has a colour of its own.
+/// Purple is Tradera's alone, plum is selling. Every other part, field and site has a colour of its own.
 public enum Paint {
     public static let green = "1F9D55", amber = "D97706", violet = "7C3AED"
     public static let blue = "2563EB", navy = "27408B", sky = "0284C7", steel = "4A6FA5", pink = "DB2777", rose = "9B4F6A",
-                      brown = "8B5E34", khaki = "7B6B3A", slate = "5B6B7F"
+                      brown = "8B5E34", khaki = "7B6B3A", slate = "5B6B7F", plum = "A21CAF"
     /// The colour of a site: the built-in ones have their own, his get one from their name.
     public static func site(_ id: String) -> String {
         switch id {
