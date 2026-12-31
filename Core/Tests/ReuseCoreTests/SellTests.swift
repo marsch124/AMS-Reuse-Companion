@@ -119,7 +119,7 @@ final class SellTests: XCTestCase {
             let t = AdWriter.title(s).lowercased()
             for keep in ["a7", "a4", "xbox one", "new balance", "apple watch", "27 in", "box spring"] where w.contains(keep) { XCTAssertTrue(t.contains(keep), "\(w) → \(t)") }
         }
-        for (w, t) in [("new bike", "Ny cykel"), ("bike from 2019", "Cykel från 2019"), ("lamp with a shade", "Lampa med shade"), ("iPhone 15", "iPhone 15"), ("The Witcher 3", "The Witcher 3"), ("new road bike", "Ny racercykel")] { XCTAssertEqual(AdWriter.title(Sale(id: "s", title: w)), t) }
+        for (w, t) in [("new bike", "Ny cykel"), ("bike from 2019", "Cykel från 2019"), ("lamp with a shade", "Lampa med shade"), ("iPhone 15", "iPhone 15"), ("The Witcher 3", "The Witcher 3"), ("house of the dragon", "House of the dragon"), ("new road bike", "Ny racercykel")] { XCTAssertEqual(AdWriter.title(Sale(id: "s", title: w)), t) }
         XCTAssertEqual(AdWriter.title(Sale(id: "s", title: "a road bike")), "Racercykel"); XCTAssertEqual(AdWriter.swedish("dent on the frame"), "märke på ram")
     }
     func testWhatHeGotWhenBothWaysWereOffered() {
@@ -128,7 +128,7 @@ final class SellTests: XCTestCase {
         s.freight = 500; s.sends = false; XCTAssertEqual(s.got?.left, 861, "what he got does not change afterwards"); s.sell(for: 1000, on: "", to: "", sent: false); XCTAssertEqual(s.got?.fee, 0); XCTAssertEqual(s.got?.left, 1000)
     }
     func testMorePrivateWords() {
-        for (l, r) in [("Norra vägen 3", Readable.address), ("08-123 456 78", .phone), ("0510-123 45", .phone), ("+46(0)70 123 45 67", .phone), ("8501011236", .person), ("198501011236", .person)] { XCTAssertEqual(Readable.found([l]), [r], l) }
+        for (l, r) in [("Norra vägen 3", Readable.address), ("08-123 456 78", .phone), ("0510-123 45", .phone), ("08 123 456 78", .phone), ("0812345678", .phone), ("0046 8 123 456 78", .phone), ("Tel 02-2024 08-123 456 78", .phone), ("+46(0)70 123 45 67", .phone), ("8501011236", .person), ("198501011236", .person)] { XCTAssertEqual(Readable.found([l]), [r], l) }
         for l in ["8501011234", "2024-05-12", "0-100 km", "10-12 år", "02-2024", "Mfg 03 - 2022", "01-12 2023", "045-1234", "7312345678901"] { XCTAssertEqual(Readable.found([l]), [], l) }
     }
 }

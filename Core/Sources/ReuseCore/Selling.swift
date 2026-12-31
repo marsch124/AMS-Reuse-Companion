@@ -67,7 +67,7 @@ public enum AdWriter {
             // "On" and "In" inside a name stay: only small letters count there.
             let rest = String(t[r.upperBound...].drop { $0 == " " }), next = String(rest.prefix { $0.isLetter }).lowercased()
             let isKnown = small[next].map { !$0.isEmpty } ?? false || Search.swedishWord(for: next) != nil || phrases.contains { $0.1.hasPrefix(next) && !next.isEmpty } || (low == "from" && rest.range(of: #"^(19|20)\d{2}(?!\d)"#, options: .regularExpression) != nil)
-            let afterLittle = ["a", "an", "the"].contains(low) && String(t[..<r.lowerBound]).range(of: #"(?<!\p{L})(with|from|in|of|on)\s$"#, options: .regularExpression) != nil
+            let afterLittle = ["a", "an", "the"].contains(low) && String(t[..<r.lowerBound]).range(of: #"(?<!\p{L})(with|from|in|on)\s$"#, options: .regularExpression) != nil
             let isName = byNumber || kept.contains { $0.overlaps(r) } || (little.contains(low) && (w != low || (inTitle && !isKnown && !afterLittle && !(low == "in" && next == "the"))))
             out += isName ? w : small[low] ?? Search.swedishWord(for: low) ?? w
         }

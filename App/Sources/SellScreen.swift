@@ -238,10 +238,10 @@ struct SalePage: View {
                     Button { desk.sheet = .key } label: { Label("Connect Tradera to see what like it sold for", systemImage: "hammer.fill").font(.subheadline) }.buttonStyle(.borderless).foregroundStyle(Theme.ink(Theme.site(Site.tradera.id), scheme)).tightRow().accessibilityIdentifier("price-connect")
                 } else if market.readingSold.contains(s.id) {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Reading what like it sold for").font(.subheadline).foregroundStyle(.secondary) }.tightRow()
-                } else if found?.soldMissing == true {
-                    Spread { Text("Tradera did not send its sales.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { market.prices(thing, again: true) } label: { Label("Try again", systemImage: "arrow.clockwise") }.buttonStyle(SoftButton(colour: Theme.results)).accessibilityIdentifier("price-again") }.tightRow()
                 } else if market.keyRefused {
                     Spread { Text("Tradera does not take your key.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { desk.sheet = .key } label: { Label("Check the key", systemImage: "key.fill") }.buttonStyle(SoftButton(colour: Theme.site(Site.tradera.id))).accessibilityIdentifier("price-key") }.tightRow()
+                } else if found?.soldMissing == true {
+                    Spread { Text("Tradera did not send its sales.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { market.prices(thing, again: true) } label: { Label("Try again", systemImage: "arrow.clockwise") }.buttonStyle(SoftButton(colour: Theme.results)).accessibilityIdentifier("price-again") }.tightRow()
                 } else if !words.isEmpty {
                     Spread { Text("Not read for these words yet.").font(.subheadline).foregroundStyle(.secondary) } second: { Button { market.prices(thing, again: true) } label: { Label("Read now", systemImage: "arrow.clockwise") }.buttonStyle(SoftButton(colour: Theme.results)).accessibilityIdentifier("price-read") }.tightRow()
                 }
@@ -495,7 +495,7 @@ struct ProofPart: View {
                 Field(name: "Serial number", symbol: "number", colour: colour) { TextField("Serial number", text: $serial, prompt: Text("Only you see it")).addressPad().accessibilityIdentifier("sale-serial") }
                 if sale.sends || !sale.parcel.isEmpty {
                     Field(name: "Parcel number", symbol: "shippingbox.fill", colour: colour) { TextField("Parcel number", text: $parcel, prompt: Text("From the parcel receipt")).addressPad().accessibilityIdentifier("sale-parcel") }
-                    Toggle(isOn: Binding(get: { sale.sentAt != nil }, set: { on in desk.editSale(sale.id, store) { $0.sentAt = on ? .stamp : nil } })) { Text(sale.sentAt.map { "Sent \($0.formatted(.dateTime.day().month(.abbreviated)))" } ?? "Sent") }.tint(colour).tightRow().accessibilityIdentifier("sale-sent")
+                    Toggle(isOn: Binding(get: { sale.sentAt != nil }, set: { on in desk.editSale(sale.id, store) { $0.sentAt = on ? .stamp : nil; if $0.soldAt != nil, $0.pickup { $0.soldFreight = on ? max(0, $0.freight ?? 0) : 0 } } })) { Text(sale.sentAt.map { "Sent \($0.formatted(.dateTime.day().month(.abbreviated)))" } ?? "Sent") }.tint(colour).tightRow().accessibilityIdentifier("sale-sent")
                 }
                 Button { Clip.copy(SaleProof.facts(sale, buyer: store.data.buyer(sale.soldTo) ?? store.data.reserved(sale.id), photos: store.data.photos(of: sale.id), siteName: store.data.site(sale.soldSite)?.name ?? "")); copied = true } label: { Label(copied ? "Copied" : "Copy it all, in Swedish", systemImage: copied ? "checkmark" : "doc.on.doc") }.buttonStyle(SoftButton(colour: colour)).tightRow().accessibilityIdentifier("proof-copy")
             }.listRowBackground(Theme.card)

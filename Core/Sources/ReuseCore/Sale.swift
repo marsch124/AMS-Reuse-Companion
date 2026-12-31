@@ -230,8 +230,9 @@ public enum Readable: String, CaseIterable, Sendable {
     private static let rules: [(Readable, String)] = [
         (.serial, #"(?i)\b(serial(\s?(no|number|nr))?|serienr|serienummer|s/n|sn|imei|meid)\b\W{0,4}[a-z0-9][a-z0-9\- ]{5,}"#), (.serial, #"(?<!\d)\d{2}[ -]?\d{6}[ -]?\d{6}[ -]?\d(?!\d)"#),
         (.address, #"(?i)\b[\p{L}]{2,}(gatan|vägen|gränd|gränden|stigen|allén|backen|torget|plan|väg|gata)\s+\d{1,4}\b"#), (.address, #"(?i)\b\p{L}{2,}\s(gatan|vägen|gränd|gränden|stigen|allén|backen|torget|väg|gata)\s+\d{1,4}\b"#), (.address, #"\b(?:SE?-?\s?)?\d{3}\s\d{2}\s+\p{Lu}\p{L}{2,}"#),
-        (.person, #"(?<!\d)(19|20)?\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])[-+]\d{4}(?!\d)"#), (.phone, #"(?<!\d)(\+46|0046|0)\s?(\(0\))?\s?7[02369]([\s-]?\d){7}(?!\d)"#), (.phone, #"(?<![\d-])0\d{1,3}\s?-\s?\d{2,3}(\s?\d{2,3}){1,3}(?![\d-])"#), (.phone, #"\+46\s?(\(0\))?\s?\d{1,3}([\s-]?\d{2,3}){2,4}(?!\d)"#), (.mail, #"(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"#), (.plate, #"(?<![\p{L}\d])[A-HJ-PR-UW-Z]{3}\s?\d{2}[\dA-HJ-NPR-UW-Z](?![\p{L}\d])"#),
+        (.person, #"(?<!\d)(19|20)?\d{2}(0[1-9]|1[0-2])([0-2]\d|3[01])[-+]\d{4}(?!\d)"#), (.phone, #"(?<!\d)(\+46|0046|0)\s?(\(0\))?\s?7[02369]([\s-]?\d){7}(?!\d)"#), (.phone, #"(?<![\d-])0\d{1,3}\s?-\s?\d{2,3}(\s?\d{2,3}){1,3}(?![\d-])"#), (.phone, #"(?<!\d)0[1-9]\d{0,2}(\s\d{2,3}){3}(?!\d)"#), (.phone, #"(?<!\d)08\d{7,8}(?!\d)"#), (.phone, #"(\+46|(?<!\d)0046)\s?(\(0\))?\s?\d{1,3}([\s-]?\d{2,3}){2,4}(?!\d)"#), (.mail, #"(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"#), (.plate, #"(?<![\p{L}\d])[A-HJ-PR-UW-Z]{3}\s?\d{2}[\dA-HJ-NPR-UW-Z](?![\p{L}\d])"#),
     ]
+    private static func isPhone(_ s: String) -> Bool { s.filter(\.isNumber).count >= 8 && s.range(of: #"^\d{1,2}\s?-\s?\d{2}\s?-?\s?(19|20)\d{2}$"#, options: .regularExpression) == nil }
     private static func isPerson(_ s: String) -> Bool {
         guard s.count == 10 || (s.count == 12 && (s.hasPrefix("19") || s.hasPrefix("20"))) else { return false }
         let d = s.suffix(10).compactMap(\.wholeNumberValue)
@@ -243,9 +244,16 @@ public enum Readable: String, CaseIterable, Sendable {
         var out: [Readable] = []
         for (kind, pattern) in rules where !out.contains(kind) {
             if lines.contains(where: { l in
-                guard let r = l.range(of: pattern, options: .regularExpression) else { return false }
                 // "02-2024" on a type label is a date, "045-1234" a part number.
-                if kind == .phone { return l[r].filter(\.isNumber).count >= 8 && l[r].range(of: #"^\d{1,2}\s?-\s?\d{2}\s?-?\s?(19|20)\d{2}$"#, options: .regularExpression) == nil }
+                if kind == .phone {
+                    var rest = l[...]
+                    while let r = rest.range(of: pattern, options: .regularExpression) {
+                        if isPhone(String(l[r])) { return true }
+                        rest = l[r.upperBound...]
+                    }
+                    return false
+                }
+                guard let r = l.range(of: pattern, options: .regularExpression) else { return false }
                 return kind != .plate || l[r].count >= l.trimmed.count - 1
             }) { out.append(kind) }
         }
