@@ -117,10 +117,10 @@ struct RemovedScreen: View {
             if removed.isEmpty { Text("Nothing was removed.").foregroundStyle(.secondary) }
             ForEach(removed.prefix(200)) { r in
                 HStack(spacing: 10) {
-                    IconBadge(symbol: r.things > 0 ? "tag.fill" : r.sites > 0 ? "globe" : "doc.text.fill", colour: r.things > 0 ? Theme.item : r.sites > 0 ? Theme.services : Theme.new, size: 34)
+                    IconBadge(symbol: look(r).0, colour: look(r).1, size: 34)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(r.title).lineLimit(2)
-                        Text([r.things > 0 && r.finds > 0 ? "with \(count(r.finds, "ad"))" : "", r.at.formatted(.dateTime.day().month(.abbreviated).hour().minute())].filter { !$0.isEmpty }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
+                        Text([r.things > 0 && r.finds > 0 ? "with \(count(r.finds, "ad"))" : r.sales > 0 && r.buyers + r.photos > 0 ? "with \(count(r.buyers, "buyer")) and \(count(r.photos, "photo"))" : "", r.at.formatted(.dateTime.day().month(.abbreviated).hour().minute())].filter { !$0.isEmpty }.joined(separator: ", ")).font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
                     Button { _ = store.putBack(r.at) } label: { Label("Put back", systemImage: "arrow.uturn.backward") }.buttonStyle(SoftButton(colour: Theme.results)).fixedSize().accessibilityLabel("Put back \(r.title)").accessibilityIdentifier("put-back")
@@ -128,5 +128,8 @@ struct RemovedScreen: View {
             }
         }
         .formStyle(.grouped).navigationTitle("Removed").inlineTitle().screenID("removed-screen")
+    }
+    private func look(_ r: Removal) -> (String, Color) {
+        r.things > 0 ? ("tag.fill", Theme.item) : r.sales > 0 ? ("megaphone.fill", Theme.sell) : r.sites > 0 ? ("globe", Theme.services) : r.finds > 0 ? ("doc.text.fill", Theme.new) : r.photos > 0 ? ("photo.fill", Theme.services) : ("person.fill", Theme.new)
     }
 }

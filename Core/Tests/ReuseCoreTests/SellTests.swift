@@ -67,7 +67,7 @@ final class SellTests: XCTestCase {
         s.condition = "good"; s.works = "yes"; s.faults = ["scratches"]; s.faultWords = "dent on the frame"; s.comes = ["receipt"]; s.comesWords = "two bottle holders"; s.pickup = true; s.place = "Exempelstad"; s.price = 5200; s.newPrice = 12990
         XCTAssertEqual(s.open, 0); XCTAssertEqual(AdWriter.title(s), "Racercykel, storlek 56, Nordvind R2")
         let b = AdWriter.text(s, site: "blocket")
-        XCTAssertEqual(b, "Säljer Racercykel, storlek 56, Nordvind R2.\nSkick: gott skick.\nAllt fungerar som det ska.\nAtt känna till: små repor, märke på ram. Se bilderna.\nIngår: kvitto, två flaskställ.\nKan hämtas i Exempelstad. Betalning med Swish när vi ses.\nNypris: 12\u{00A0}990\u{00A0}kr.\nPris: 5\u{00A0}200\u{00A0}kr.")
+        XCTAssertEqual(b, "Säljer racercykel, storlek 56, Nordvind R2.\nSkick: gott skick.\nAllt fungerar som det ska.\nAtt känna till: små repor, märke på ram. Se bilderna.\nIngår: kvitto, två flaskställ.\nKan hämtas i Exempelstad. Betalning med Swish när vi ses.\nNypris: 12\u{00A0}990\u{00A0}kr.\nPris: 5\u{00A0}200\u{00A0}kr.")
         let t = AdWriter.text(s, site: "tradera"); XCTAssertFalse(t.contains("Swish")); XCTAssertFalse(t.contains("Pris:"))
         XCTAssertFalse(AdWriter.text(Sale(id: "e"), site: "blocket").contains("Skick")); XCTAssertEqual(AdWriter.swedish("Canon On One, blå lampa"), "Canon On One, blå lampa")
     }

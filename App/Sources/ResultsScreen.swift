@@ -338,6 +338,7 @@ struct AdMenu: View {
     var hidden: () -> Void = {}
     var remove: ((String) -> Void)?
     @EnvironmentObject private var store: Store
+    @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var paragon: ParagonDoor
     var body: some View {
         Menu {
@@ -350,6 +351,7 @@ struct AdMenu: View {
             Button { open(.pay(hit)) } label: { Label("Before you pay…", systemImage: "creditcard") }
             if paragon.state != .missing { Button { open(.task(hit)) } label: { Label("Task in PARAGON…", systemImage: "checklist") } }
             if case .find(let id) = hit.source { Button { open(.find(id)) } label: { Label("Edit…", systemImage: "pencil") } }
+            if let m = store.mark(hit, of: thingID), m.stands == .bought { Button { desk.sell(m, store) } label: { Label("Sell it…", systemImage: "megaphone") } }
             Divider()
             Button { store.hide(hit, of: thingID); hidden() } label: { Label("Not for me", systemImage: "eye.slash") }
             if case .find(let id) = hit.source, let remove { Button { remove(id) } label: { Label("Remove…", systemImage: "trash") } }

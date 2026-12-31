@@ -31,6 +31,10 @@
 		<string>amspara</string>
 		<string>amspara-pick</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>To take the photos of what you sell.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>To save the photos of what you sell in Photos.</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
 		<key>iCloud.com.schabbauer.AMSReuseCompanion</key>

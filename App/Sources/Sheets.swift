@@ -270,6 +270,8 @@ struct TaskSheet: View {
 
 /// The sales behind the usual price. Each one leads to its item on Tradera.
 struct SoldSheet: View {
+    /// Something he sells; nil = the item he is looking for.
+    var saleID: String?
     /// "16 Dec" from "2026-12-16".
     static func day(_ text: String) -> String {
         (try? Date(text, strategy: .iso8601.year().month().day()))?.formatted(Date.FormatStyle(timeZone: .gmt).day().month(.abbreviated)) ?? text
@@ -279,7 +281,7 @@ struct SoldSheet: View {
     @EnvironmentObject private var market: Market
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        let thing = desk.thing(store), found = market.found[thing.id], usual = found?.usual(for: thing)
+        let thing = saleID.flatMap { store.data.sale($0)?.asThing } ?? desk.thing(store), found = market.found[thing.id], usual = found?.usual(for: thing)
         let wanted = LeftOut.Wanted(Search.words(thing))
         let sold = (found?.sold ?? []).filter { $0.price > 0 }.sorted { ($0.day, $0.id) > ($1.day, $1.id) }.map { (sale: $0, out: LeftOut.reason($0, for: thing, wanted)) }
         let counted = sold.filter { $0.out == nil }, left = sold.filter { $0.out != nil }
@@ -314,12 +316,14 @@ struct SoldSheet: View {
         }
     }
     private func tick(_ s: SoldItem, _ counts: Bool) {
-        desk.edit(store) { t in
+        func change(_ t: inout Thing) {
             t.salesOut.removeAll { $0 == s.id }; t.salesIn.removeAll { $0 == s.id }
             // Only what differs from the app's own judgement is kept.
             let own = LeftOut.reason(s, for: t) == nil
             if counts, own { t.salesOut.append(s.id) } else if !counts, !own { t.salesIn.append(s.id) }
         }
+        if let saleID { store.editSale(saleID) { sale in var t = sale.asThing; change(&t); sale.salesOut = t.salesOut; sale.salesIn = t.salesIn } }
+        else { desk.edit(store) { change(&$0) } }
     }
 }
 

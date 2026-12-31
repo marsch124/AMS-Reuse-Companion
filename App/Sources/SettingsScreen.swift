@@ -102,7 +102,7 @@ struct SafetyCopiesScreen: View {
                 let line = await Task.detached(priority: .userInitiated) { () -> String in
                     guard Copies.isOnDevice(u) else { try? FileManager.default.startDownloadingUbiquitousItem(at: u); return "Still coming from iCloud" }
                     guard let raw = try? Data(contentsOf: u), let d = try? JSONDecoder.app.decode(ReuseData.self, from: raw) else { return "Cannot be read" }
-                    return "\(count(d.liveThings.count, "item")), \(count(d.finds.filter { !$0.isRemoved }.count, "ad"))"
+                    return "\(count(d.liveThings.count, "item")), \(count(d.finds.filter { !$0.isRemoved }.count, "ad"))" + (d.liveSales.isEmpty ? "" : ", \(count(d.liveSales.count, "sale"))")
                 }.value
                 if Task.isCancelled { return }
                 holds[u] = line

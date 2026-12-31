@@ -7,7 +7,7 @@ import AppKit
 #endif
 
 // The look: Apple's own controls, text styles and materials; colour lives in the content. Every part, field and site
-// has its own colour with a large SF Symbol. Green, amber and red belong to the risk (red also to alarms), purple to Tradera. No teal.
+// has its own colour with a large SF Symbol. Green, amber and red belong to the risk (red also to alarms), purple to Tradera, plum to selling. No teal.
 
 extension Color {
     init(hex: String) {
@@ -19,7 +19,7 @@ extension Color {
 
 enum Theme {
     static let services = Color(hex: Paint.sky), item = Color(hex: Paint.navy), results = Color(hex: Paint.blue)
-    static let paragon = Color(hex: Paint.khaki), new = Color(hex: Paint.slate), warn = Color.red
+    static let paragon = Color(hex: Paint.khaki), new = Color(hex: Paint.slate), sell = Color(hex: Paint.plum), warn = Color.red
     static let corner: CGFloat = 14
 
     static func site(_ id: String) -> Color { Color(hex: Paint.site(id)) }

@@ -125,4 +125,31 @@ final class ReuseUITests: XCTestCase {
         XCTAssertTrue(el(app, "welcome-next").waitForExistence(timeout: 30)); for _ in 0..<3 { el(app, "welcome-next").tap() }
         XCTAssertTrue(el(app, "item-describe").waitForExistence(timeout: 10))
     }
+
+    /// Selling, from its name to the money: answers, price, the Swedish ad, a buyer, reserved, sold.
+    func testSellingFromNameToSold() {
+        let app = launch(["-empty", "-open", "sell"])
+        XCTAssertTrue(el(app, "sell-new").waitForExistence(timeout: 30)); el(app, "sell-new").tap()
+        let name = el(app, "sale-title"); XCTAssertTrue(name.waitForExistence(timeout: 10)); name.tap(); name.typeText("road bike")
+        #if os(iOS)
+        el(app, "sale-keys-done").tap()
+        #endif
+        reach(app, "condition-good").tap(); reach(app, "how-pickup").tap()
+        XCTAssertTrue(reach(app, "price-Fair").waitForExistence(timeout: 10)); el(app, "price-Fair").tap()
+        XCTAssertTrue(reach(app, "net-tradera").label.contains("You get"))
+        let text = reach(app, "ad-text"); XCTAssertTrue((text.value as? String ?? "").contains("Säljer racercykel"), "\(String(describing: text.value))")
+        let up = reach(app, "ad-up")
+        #if os(iOS)
+        up.switches.firstMatch.exists ? up.switches.firstMatch.tap() : up.tap()
+        #else
+        up.tap()
+        #endif
+        reach(app, "buyer-add").tap()
+        let who = el(app, "buyer-name"); XCTAssertTrue(who.waitForExistence(timeout: 10)); who.tap(); who.typeText("Kim"); el(app, "buyer-save").tap()
+        let reserve = app.buttons["Reserve for Kim"]; XCTAssertTrue(reserve.waitForExistence(timeout: 10)); reach(reserve, app).tap()
+        XCTAssertTrue(el(app, "sale-guard").waitForExistence(timeout: 5)); XCTAssertTrue(el(app, "sale-guard").label.contains("your own Swish"), el(app, "sale-guard").label)
+        reach(app, "sale-sold").tap()
+        XCTAssertTrue(el(app, "soldfor-save").waitForExistence(timeout: 10)); el(app, "soldfor-save").tap()
+        XCTAssertTrue(el(app, "sale-got").waitForExistence(timeout: 10))
+    }
 }

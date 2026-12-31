@@ -62,16 +62,15 @@ public enum AdWriter {
     private static func said(_ ids: [String], _ words: String, _ list: [Phrase]) -> String {
         (ids.compactMap { id in list.first { $0.id == id }?.swedish } + [swedish(words).trimmingCharacters(in: CharacterSet(charactersIn: " .,;\n"))]).filter { !$0.isEmpty }.joined(separator: ", ")
     }
-    public static func title(_ s: Sale) -> String {
+    private static func name(_ s: Sale) -> String {
         let what = swedish(s.title), model = s.model.trimmed
-        var out = what
-        if !model.isEmpty, !what.lowercased().contains(model.lowercased()) { out = what.isEmpty ? model : what + ", " + model }
-        return capital(out)
+        return model.isEmpty || what.lowercased().contains(model.lowercased()) ? what : what.isEmpty ? model : what + ", " + model
     }
+    public static func title(_ s: Sale) -> String { capital(name(s)) }
     /// `onTradera`: the price, the payment and the freight have fields of their own there.
     public static func text(_ s: Sale, site: String) -> String {
         let onTradera = site == Site.tradera.id
-        var out = ["Säljer " + (title(s).isEmpty ? "…" : title(s)) + "."]
+        var out = ["Säljer " + (name(s).isEmpty ? "…" : name(s)) + "."]
         let faults = said(s.faults, s.faultWords, Phrase.faults), comes = said(s.comes, s.comesWords, Phrase.comes)
         if s.conditions != .open { out.append("Skick: \(s.conditions.swedish).") }
         if !s.worksHow.swedish.isEmpty { out.append(faults.isEmpty && s.worksHow == .partly ? "Allt fungerar inte." : s.worksHow.swedish) }

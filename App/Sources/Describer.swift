@@ -20,5 +20,19 @@ enum Describer {
         let wishes = p.wishes.split(separator: ",").map { kept(String($0)) }.filter { !$0.isEmpty }.joined(separator: ", ")
         return (kept(p.model), (1900...2100).contains(p.year) && own.contains(String(p.year)) ? p.year : nil, wishes)
     }
+    @Generable struct Ad {
+        @Guide(description: "The title in Swedish") var title: String
+        @Guide(description: "The whole text in Swedish, with the same line breaks") var text: String
+    }
+    static var canWriteSwedish: Bool { isAvailable && SystemLanguageModel.default.supportsLocale(Locale(identifier: "sv_SE")) }
+    /// The ad with its last foreign words in Swedish. Thrown away when a number went missing or was invented.
+    static func swedish(title: String, text: String) async -> (title: String, text: String)? {
+        guard text.count < 2500 else { return nil }
+        let session = LanguageModelSession(instructions: "You translate a private second-hand ad into plain Swedish. Keep names, brands, models, sizes, numbers and line breaks exactly. Swedish parts stay as they are. Add nothing and leave nothing out.")
+        guard let p = try? await session.respond(to: "Title: \(title)\n\nText:\n\(text)", generating: Ad.self).content else { return nil }
+        func numbers(_ s: String) -> [String] { s.split { !$0.isNumber }.map(String.init).sorted() }
+        guard !p.title.trimmed.isEmpty, !p.text.trimmed.isEmpty, numbers(p.title) == numbers(title), numbers(p.text) == numbers(text) else { return nil }
+        return (p.title.trimmed, p.text.trimmed)
+    }
     private static func tokens(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
 }

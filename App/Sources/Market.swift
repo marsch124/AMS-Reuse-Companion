@@ -359,6 +359,31 @@ final class Market: ObservableObject {
         Task { takeSold(id, await soldItems(f.askedWords, key), mine) }
     }
 
+    /// Only what like it sold for, for something he sells. Kept for a day; no ads and no sellers are read.
+    func prices(_ thing: Thing, again: Bool = false) {
+        let id = thing.id, words = Search.words(thing)
+        guard hasKey, !words.isEmpty, !readingSold.contains(id) else { return }
+        recall(id)
+        if let f = found[id], f.askedWords == words, !f.soldMissing, !again, Date().timeIntervalSince(f.soldAt ?? .distantPast) < 86400 { return }
+        if isTest {
+            var f = Market.sample(words: words, from: nil, to: nil)
+            f.listings = []; f.sold = f.sold.map { var s = $0; s.price = s.price * 6 / 10; return s }
+            if LaunchArg.has("-soldMissing") { f.sold = []; f.soldMissing = true }
+            found[id] = f; return
+        }
+        guard let key, !keyRefused, again || !isQuiet(.sold) else { return }
+        turn[id, default: 0] += 1
+        let mine = turn[id]
+        if found[id]?.askedWords != words { found[id] = Found(words: words, from: nil, to: nil, askedWords: words, askedFrom: nil, askedTo: nil, at: Date(), listings: [], pages: [:], sold: []) }
+        readingSold.insert(id)
+        Task {
+            let s = await soldItems(words, key)
+            guard turn[id] == mine else { return }
+            if s == nil { found[id]?.soldMissing = true }
+            takeSold(id, s, mine)
+        }
+    }
+
     /// He chose an order Tradera was not asked for yet.
     func sorted(_ thing: Thing) {
         guard let f = found[thing.id], f.pages[order.rawValue] == nil else { return }

@@ -7,6 +7,7 @@ struct ReuseApp: App {
     @StateObject private var desk = Desk()
     @StateObject private var market = Market()
     @StateObject private var paragon = ParagonDoor()
+    @StateObject private var photos = PhotoBox()
 
     var body: some Scene {
         #if os(macOS)
@@ -25,7 +26,7 @@ struct ReuseApp: App {
         #endif
     }
     private var root: some View {
-        RootView().environmentObject(store).environmentObject(desk).environmentObject(market).environmentObject(paragon).modifier(TestLook())
+        RootView().environmentObject(store).environmentObject(desk).environmentObject(market).environmentObject(paragon).environmentObject(photos).modifier(TestLook())
     }
 }
 
@@ -45,10 +46,15 @@ private struct ItemCommands: Commands {
             Button("What's new") { openWindow(id: "news") }
         }
         #endif
+        CommandGroup(before: .toolbar) {
+            Button("Buy") { desk.tab = .item }.keyboardShortcut("1").disabled(desk.sheet != nil)
+            Button("Sell") { desk.tab = .sell }.keyboardShortcut("2").disabled(desk.sheet != nil)
+        }
         CommandGroup(after: .toolbar) { Picker("Sort Results", selection: $order) { ForEach(HitOrder.allCases) { Text($0.title).tag($0) } } }
         CommandGroup(replacing: .newItem) {
             // Never while a page with Save is open: it would be swapped away with what was typed.
             Button("New") { desk.newThing(store) }.keyboardShortcut("n").disabled(desk.sheet != nil)
+            Button("New Sale") { desk.newSale(store) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(desk.sheet != nil)
             Button("Add an Ad…") { desk.addFind(store) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(desk.sheet != nil)
         }
         CommandMenu("Looking For") {
@@ -56,8 +62,8 @@ private struct ItemCommands: Commands {
             Button("Add a Site…") { desk.sheet = .site(nil) }.disabled(desk.sheet != nil)
             Divider()
             Button("My List…") { desk.sheet = .list }.keyboardShortcut("l").disabled(desk.sheet != nil)
-            Button("Compare Ads…") { desk.sheet = .compare }.disabled(desk.sheet != nil || desk.hits.count < 2)
-            Button("Remove…") { desk.askRemove = true }.disabled(desk.sheet != nil || !desk.isKept(store))
+            Button("Compare Ads…") { desk.sheet = .compare }.disabled(desk.sheet != nil || desk.tab == .sell || desk.hits.count < 2)
+            Button("Remove…") { desk.askRemove = true }.disabled(desk.sheet != nil || desk.tab == .sell || !desk.isKept(store))
         }
     }
 }
@@ -93,6 +99,8 @@ extension View {
 enum Sheet: Identifiable, Equatable {
     case find(String?), site(String?), task(Hit), risk(Hit), about, sold, key, settings
     case ad(Hit), stand(Hit), letter(Hit), pay(Hit), wrong(Hit?), compare, list, welcome
+    /// A sale, and which buyer or photo.
+    case buyer(String, String?), reply(String, String?), soldFor(String), photo(String), saleSold(String)
     var id: String {
         switch self {
         case .find(let i): "find-\(i ?? "new")"
@@ -107,6 +115,11 @@ enum Sheet: Identifiable, Equatable {
         case .compare: "compare"
         case .list: "list"
         case .welcome: "welcome"
+        case .buyer(let s, let b): "buyer-\(b ?? "new-" + s)"
+        case .reply(let s, let b): "reply-\(b ?? s)"
+        case .soldFor(let s): "soldfor-\(s)"
+        case .photo(let p): "photo-\(p)"
+        case .saleSold(let s): "salesold-\(s)"
         case .about: "about"
         case .sold: "sold"
         case .key: "key"
@@ -133,6 +146,11 @@ struct SheetContent: View {
             case .compare: CompareSheet()
             case .list: MyListSheet()
             case .welcome: WelcomeSheet()
+            case .buyer(let s, let b): BuyerSheet(saleID: s, buyerID: b)
+            case .reply(let s, let b): ReplySheet(saleID: s, buyerID: b)
+            case .soldFor(let s): SoldForSheet(saleID: s)
+            case .photo(let p): PhotoSheet(photoID: p)
+            case .saleSold(let s): SoldSheet(saleID: s)
             case .about: AboutPriceSheet()
             case .sold: SoldSheet()
             case .key: KeySheet()
@@ -146,7 +164,7 @@ struct SheetContent: View {
 /// Where he is: which item is on the desk, which tab, which page is open.
 @MainActor
 final class Desk: ObservableObject {
-    enum Tab: Hashable { case item, results, settings }
+    enum Tab: Hashable { case item, results, sell, settings }
     @Published var tab = Tab.item
     @Published var sheet: Sheet?
     @Published var askRemove = false
@@ -195,6 +213,36 @@ final class Desk: ObservableObject {
         guard isHere else { return }
         isNew = false; current = nil; draft = Thing(); touched = false
     }
+    // MARK: What he sells
+
+    @Published var saleID: String?
+    /// A new sale lives here until it has a name or a photo.
+    @Published private var saleDraft: Sale?
+    func sale(_ id: String, _ store: Store) -> Sale? { store.data.sale(id) ?? (saleDraft?.id == id ? saleDraft : nil) }
+    func openSale(_ id: String) { tab = .sell; saleID = id }
+    func newSale(_ store: Store) { let s = Sale(sites: store.data.lastSellSites); saleDraft = s; openSale(s.id) }
+    func editSale(_ id: String, _ store: Store, _ body: (inout Sale) -> Void) {
+        if store.data.sale(id) != nil { store.editSale(id, body); return }
+        guard var s = saleDraft, s.id == id else { return }
+        body(&s); saleDraft = s
+        if !s.isBlank { _ = keepSale(id, store) }
+    }
+    /// True when the sale is in the file.
+    func keepSale(_ id: String, _ store: Store) -> Bool {
+        if store.data.sale(id) != nil { return true }
+        guard let s = saleDraft, s.id == id, store.addSale(s) else { return false }
+        saleDraft = nil
+        return true
+    }
+    /// From an ad he bought: its sale, made now or opened when there is one.
+    func sell(_ m: Mark, _ store: Store) {
+        if let s = store.data.liveSales.first(where: { $0.fromMark == m.id }) { sheet = nil; openSale(s.id); return }
+        let s = store.data.sale(from: m)
+        guard store.addSale(s) else { return }
+        sheet = nil; openSale(s.id)
+    }
+    func removeSale(_ id: String, _ store: Store, _ market: Market) { if store.removeSale(id) { market.forget(id); if saleID == id { saleID = nil } } }
+
     func search(_ store: Store, _ market: Market) {
         let t = thing(store)
         guard !Search.words(t).isEmpty else { tab = .item; askWords += 1; return }
@@ -244,6 +292,7 @@ struct RootView: View {
     @EnvironmentObject private var desk: Desk
     @EnvironmentObject private var market: Market
     @EnvironmentObject private var paragon: ParagonDoor
+    @EnvironmentObject private var photos: PhotoBox
     @Environment(\.scenePhase) private var phase
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var width
@@ -279,7 +328,7 @@ struct RootView: View {
                 desk.settle(store); store.firstScreenShown(); paragon.look(); openForPictures(); welcome(); takeShares()
             }
             // Shared ads wait until this device's items are read.
-            .onChange(of: store.fileState) { welcome(); shareItems(store.data.liveThings.map { Shared.Item(id: $0.id, title: $0.title) }); takeShares() }
+            .onChange(of: store.fileState) { welcome(); photos.send(store); shareItems(store.data.liveThings.map { Shared.Item(id: $0.id, title: $0.title) }); takeShares() }
             // The sales and sellers of the item he has open come after a check of all.
             .onChange(of: market.checking) { _, now in if now == nil, !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
             .onChange(of: store.data.liveThings.map { Shared.Item(id: $0.id, title: $0.title) }, initial: true) { _, items in shareItems(items) }
@@ -294,32 +343,52 @@ struct RootView: View {
             .onChange(of: market.ready) { if !showsItemAlone || desk.tab == .results { desk.arrive(store, market, byItself: true) } }
             .onChange(of: phase) { _, new in
                 market.isInFront = new == .active
-                if new == .active { store.cameToFront(); paragon.look(); desk.cameBack(store); takeShares(); market.refreshKey(); if !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
+                if new == .active { store.cameToFront(); photos.send(store); paragon.look(); desk.cameBack(store); takeShares(); market.refreshKey(); if !showsItemAlone || desk.tab == .results { desk.arrive(store, market) } }
                 else { store.flush(); if new == .background { store.wentToBack() } }
             }
     }
 
     @ViewBuilder private var layout: some View {
         #if os(macOS)
-        NavigationSplitView {
+        if desk.tab == .sell { sellSplit } else { NavigationSplitView {
             ServicesList().navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 300)
         } content: {
             ItemScreen(withServices: false).navigationSplitViewColumnWidth(min: 320, ideal: 360, max: 480)
-        } detail: { ResultsScreen() }
+        } detail: { ResultsScreen() } }
         #else
         if width == .compact {
             TabView(selection: $desk.tab) {
                 Tab("Looking for", systemImage: "tag.fill", value: Desk.Tab.item) { NavigationStack { ItemScreen(withServices: true) } }
                 Tab("Results", systemImage: "list.bullet.rectangle.portrait.fill", value: Desk.Tab.results) { NavigationStack { ResultsScreen() } }
+                Tab("Sell", systemImage: "megaphone.fill", value: Desk.Tab.sell) {
+                    NavigationStack(path: Binding(get: { desk.saleID.map { [$0] } ?? [] }, set: { desk.saleID = $0.last })) { SellList().navigationDestination(for: String.self) { SalePage(saleID: $0).id($0) } }
+                }
                 Tab("Settings", systemImage: "gearshape.fill", value: Desk.Tab.settings) { SettingsScreen() }
             }
-        } else {
+        } else if desk.tab == .sell { sellSplit } else {
             NavigationSplitView {
-                ItemScreen(withServices: true, besideResults: true).navigationSplitViewColumnWidth(min: 320, ideal: 370, max: 440)
+                ItemScreen(withServices: true, besideResults: true).safeAreaInset(edge: .top, spacing: 0) { SideSwitch() }.navigationSplitViewColumnWidth(min: 320, ideal: 370, max: 440)
             } detail: { NavigationStack { ResultsScreen() } }
             .navigationSplitViewStyle(.balanced)
         }
         #endif
+    }
+
+    /// Mac and iPad: the list, and next to it the page.
+    private var sellSplit: some View {
+        NavigationSplitView {
+            SellList(beside: true).safeAreaInset(edge: .top, spacing: 0) { SideSwitch() }.navigationSplitViewColumnWidth(min: 260, ideal: 310, max: 400)
+        } detail: {
+            NavigationStack {
+                if let id = desk.saleID { SalePage(saleID: id).id(id) }
+                else { ContentUnavailableView("Nothing open", systemImage: "megaphone", description: Text("Choose a sale, or tap Sell something.")).frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.page) }
+            }
+            #if os(iOS)
+            .toolbar { ToolbarItem { Button { desk.sheet = .settings } label: { Label("Settings", systemImage: "gearshape") }.accessibilityIdentifier("open-settings") } }
+            #endif
+        }
+        .navigationSplitViewStyle(.balanced)
+        .onAppear { if desk.saleID == nil { desk.saleID = store.data.liveSales.first?.id } }
     }
 
     /// Three pictures at a real first start: never when there is an item already, here or in iCloud.
@@ -376,6 +445,7 @@ struct RootView: View {
         switch LaunchArg.value("-open") {
         case "results": desk.tab = .results
         case "settings": desk.tab = .settings
+        case "sell": desk.tab = .sell; desk.saleID = LaunchArg.value("-sale")
         default: break
         }
         switch LaunchArg.value("-sheet") {
@@ -396,6 +466,12 @@ struct RootView: View {
             desk.hits = hits
             if let h = hits.first(where: { $0.id == LaunchArg.value("-hit") ?? "tradera-900001" }) { desk.sheet = switch LaunchArg.value("-sheet") { case "ad": .ad(h); case "stand": .stand(h); case "letter": .letter(h); case "pay": .pay(h); default: .compare } }
         case "settings": desk.sheet = .settings
+        case "buyer": desk.sheet = .buyer("sale-bike", "buyer-1")
+        case "newbuyer": desk.sheet = .buyer("sale-bike", nil)
+        case "reply": desk.sheet = .reply("sale-bike", "buyer-1")
+        case "soldfor": desk.sheet = .soldFor("sale-bike")
+        case "photo": desk.sheet = .photo("photo-3")
+        case "salesold": desk.sheet = .saleSold("sale-bike")
         case "task":
             let t = desk.thing(store)
             if let h = Results.hits(thing: t, finds: store.data.finds(of: t.id), listings: ReuseData.sampleListings(), ratings: [:], usual: nil, order: .risk).first { desk.sheet = .task(h) }

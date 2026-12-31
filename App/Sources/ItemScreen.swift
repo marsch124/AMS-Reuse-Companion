@@ -296,7 +296,7 @@ struct ProjectPicker: View {
 
 #if os(macOS)
 struct ServicesList: View {
-    var body: some View { List { ServiceRows() }.listStyle(.sidebar).contentMargins(.top, 10, for: .scrollContent) }
+    var body: some View { List { ServiceRows() }.listStyle(.sidebar).contentMargins(.top, 10, for: .scrollContent).safeAreaInset(edge: .top, spacing: 0) { SideSwitch() } }
 }
 #endif
 

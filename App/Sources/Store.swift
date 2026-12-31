@@ -172,7 +172,7 @@ final class Store: ObservableObject {
         if let own { data = ReuseData.merged(data, own) }
         // No first-start seed: a real first start is EMPTY. Only `-demo` fills the (temporary) data with the sample.
         // `-empty` shows the very first start.
-        if Store.isDemo { data = args.contains("-empty") ? ReuseData() : ReuseData.sample(now: Date()) }
+        if Store.isDemo { data = args.contains("-empty") ? ReuseData() : args.contains("-selling") ? ReuseData.sampleSelling() : ReuseData.sample(now: Date()) }
         if isTestRun && args.contains("-needsUpdate") { data.format = ReuseData.currentFormat + 1 }
         if isTestRun && args.contains("-saveProblem") { saveProblem = "The file could not be written." }
         if !isTestRun {
@@ -632,6 +632,40 @@ final class Store: ObservableObject {
         }
     }
     func removeSite(_ id: String) -> Bool { remove(data.site(id)?.name ?? "") { $0.remove(sites: [id], now: $1) } }
+
+    // MARK: What he sells
+
+    /// Where the photos lie in iCloud; nil while iCloud is off or has not answered: then they stay on this device.
+    var photoFolder: URL? { inCloud ? place?.home.appendingPathComponent("Photos") : nil }
+    func editSale(_ id: String, _ body: (inout Sale) -> Void) {
+        guard let i = data.sales.firstIndex(where: { $0.id == id && !$0.isRemoved }) else { return }
+        let old = data.sales[i]
+        var s = old
+        body(&s)
+        guard s != old, !refusesChanges() else { return }
+        data.sales[i] = s.stamped(from: old)
+        scheduleSave()
+    }
+    /// Like `editSale`, for a page with Save: written right away; false when it could not be.
+    func saveSale(_ id: String, _ body: (inout Sale) -> Void) -> Bool {
+        guard let old = data.sale(id) else { return false }
+        var s = old; body(&s)
+        return s == old || change { upsert(&$0.sales, s.stamped(from: old)) }
+    }
+    func addSale(_ sale: Sale) -> Bool { change { $0.sales.append(sale) } }
+    func removeSale(_ id: String) -> Bool { remove(data.sale(id)?.name ?? "") { $0.remove(sales: [id], now: $1) } }
+    func saveBuyer(_ buyer: Buyer) -> Bool {
+        let old = data.buyers.first { $0.id == buyer.id }
+        return change { d in
+            // Reserved for one: nobody else has it.
+            if buyer.answered == .reserved { for i in d.buyers.indices where d.buyers[i].saleID == buyer.saleID && d.buyers[i].id != buyer.id && d.buyers[i].answered == .reserved && !d.buyers[i].isRemoved { var b = d.buyers[i]; b.answer = ""; b.answerAt = .stamp; d.buyers[i] = b.stamped(from: d.buyers[i]) } }
+            upsert(&d.buyers, buyer.stamped(from: old))
+        }
+    }
+    func answer(_ id: String, _ a: Buyer.Answer) { if var b = data.buyer(id), b.answered != a { b.answer = a.rawValue; b.answerAt = .stamp; _ = saveBuyer(b) } }
+    func removeBuyer(_ id: String) -> Bool { remove(data.buyer(id)?.title ?? "") { $0.remove(buyers: [id], now: $1) } }
+    func savePhoto(_ photo: Photo) -> Bool { let old = data.photos.first { $0.id == photo.id }; return change { upsert(&$0.photos, photo.stamped(from: old)) } }
+    func removePhoto(_ id: String) -> Bool { remove("Photo") { $0.remove(photos: [id], now: $1) } }
 
     // MARK: Undo
 
