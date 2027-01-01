@@ -16,6 +16,13 @@ public struct ParagonProjects: Codable, Equatable, Sendable {
         guard let data, let list = try? JSONDecoder().decode(ParagonProjects.self, from: data) else { return [] }
         return list.projects.filter { isID($0.id) && !$0.title.trimmed.isEmpty }
     }
+    /// What the project list offers: "none" first, then a project chosen earlier that this device no longer lists
+    /// (finished in PARAGON, or chosen on another device), then the live ones in PARAGON's order.
+    public static func choices(_ projects: [Project], chosen: String?, title: String) -> [Project] {
+        var out = [Project(id: "", title: "None, tasks go to the Inbox")]
+        if let chosen, !chosen.isEmpty, !projects.contains(where: { $0.id == chosen }) { out.append(Project(id: chosen, title: title.isEmpty ? "Chosen earlier" : title)) }
+        return out + projects
+    }
     /// "p-" and twelve hex letters.
     public static func isID(_ id: String) -> Bool {
         id.hasPrefix("p-") && id.count == 14 && id.dropFirst(2).allSatisfy { "0123456789abcdef".contains($0) }

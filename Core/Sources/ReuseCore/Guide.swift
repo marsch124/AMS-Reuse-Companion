@@ -3,7 +3,7 @@ import Foundation
 // "How it works" as data, so a test can check it (one short sentence per line, 2–5 lines a part). A line describes only
 // what is on a screen in this version. It has words and signs; pictures follow (paused for every app until 31 Dec 2026).
 public enum Guide {
-    public static let appVersion = "0.4.2"
+    public static let appVersion = "0.4.3"
     public struct Sign: Sendable, Equatable, Identifiable { public let id, symbol, hex, name, meaning: String }
     public struct Part: Sendable, Equatable, Identifiable { public let id, title, symbol, hex: String; public let lines: [String] }
 
@@ -12,7 +12,7 @@ public enum Guide {
             "Say what you want in one sentence, then tap Fill in the rest.",
             "Each search word is a tile: tap it to leave it out.",
             "More details has the model, year, wishes and price when new.",
-            "My list shows every item; Check all searches them all.",
+            "My list shows every item, with a search past twelve; Check all searches them all.",
         ]),
         Part(id: "sites", title: "Where to look", symbol: "globe", hex: Paint.sky, lines: [
             "Tradera's ads show in the app once you have its free key: tap Connect.",
@@ -47,7 +47,7 @@ public enum Guide {
             "Proof keeps serial number, receipt and parcel with the sale.",
         ]),
         Part(id: "paragon", title: "PARAGON", symbol: "folder.fill", hex: Paint.khaki, lines: [
-            "Choose a project for the item under More details.",
+            "Choose a project for the item under More details; type to find it.",
             "Task sends the ad with its link to that project.",
             "PARAGON files it the next time you open it.",
         ]),

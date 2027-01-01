@@ -11,6 +11,8 @@ struct SavePage<Content: View>: View {
     /// Something was typed: a swipe does not close the page, only Cancel does.
     var changed = false
     var cancelled: () -> Void = {}
+    /// A pick list is open over the page: Escape and Enter are its, not the page's.
+    var waiting = false
     /// True closes the page.
     var action: () -> Bool
     @ViewBuilder var content: Content
@@ -19,8 +21,8 @@ struct SavePage<Content: View>: View {
         NavigationStack {
             Form { content }.formStyle(.grouped).tightPage().navigationTitle(title).inlineTitle()
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { cancelled(); dismiss() }.accessibilityIdentifier("\(id)-cancel") }
-                    ToolbarItem(placement: .confirmationAction) { Button { if canSave, action() { dismiss() } } label: { Text(save).foregroundStyle(.white) }.mainButton(ready: canSave).accessibilityIdentifier("\(id)-save") }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel) { cancelled(); dismiss() }.disabled(waiting).accessibilityIdentifier("\(id)-cancel") }
+                    ToolbarItem(placement: .confirmationAction) { Button { if canSave, action() { dismiss() } } label: { Text(save).foregroundStyle(.white) }.mainButton(ready: canSave).disabled(waiting).accessibilityIdentifier("\(id)-save") }
                 }
         }
         .interactiveDismissDisabled(changed).macSheet().screenID("\(id)-sheet")
@@ -239,13 +241,14 @@ struct TaskSheet: View {
     @State private var projectTitle = ""
     @State private var problem = false
     @State private var loaded = false
+    @State private var listOpen = false
 
     var body: some View {
-        SavePage(title: "Task in PARAGON", save: "Send", id: "task", canSave: !text.trimmed.isEmpty, changed: loaded && text != suggested, action: send) {
+        SavePage(title: "Task in PARAGON", save: "Send", id: "task", canSave: !text.trimmed.isEmpty, changed: loaded && text != suggested, waiting: listOpen, action: send) {
             Section {
                 Field(name: "Task", symbol: "checklist", colour: Theme.paragon) { TextField("Task", text: $text, axis: .vertical).lineLimit(2...5).accessibilityIdentifier("task-text") }
                 if paragon.state == .ready {
-                    Field(name: "Project", symbol: "folder.fill", colour: Theme.paragon) { ProjectPicker(projectID: projectID, title: projectTitle) { projectID = $0; projectTitle = $1 }.accessibilityIdentifier("task-project") }
+                    Field(name: "Project", symbol: "folder.fill", colour: Theme.paragon) { ProjectPicker(projectID: projectID, title: projectTitle, key: "task-project", isOpen: $listOpen) { projectID = $0; projectTitle = $1 } }
                 }
             } footer: {
                 if problem { Text("PARAGON's waiting list could not be written. Nothing was sent.").foregroundStyle(Theme.warn) }

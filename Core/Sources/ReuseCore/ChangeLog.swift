@@ -7,6 +7,11 @@ public struct ChangeEntry: Sendable, Equatable, Identifiable {
 }
 public enum ChangeLog {
     public static let entries: [ChangeEntry] = [
+        ChangeEntry(version: "0.4.3", date: "1 Jan 2027", new: [
+            "Choosing a PARAGON project, under More details and on a task, opens a list with a search on top, ready to type in. Before: one long menu to scroll.",
+            "My list has a search on top once you have more than twelve items.",
+            "Share, then Reuse: with more than twelve items, \"For which item?\" opens the same list with a search.",
+        ], changed: [], fixed: []),
         ChangeEntry(version: "0.4.2", date: "31 Dec 2026", new: [], changed: [], fixed: [
             "Every field to type in now stands in a box you can see, on iPhone, iPad and Mac, by day and by night. Before: the example words or your own words stood bare under the field's name, and on the Mac an empty field was hard to find.",
         ]),

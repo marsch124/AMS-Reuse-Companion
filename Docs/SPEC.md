@@ -1,4 +1,4 @@
-# AMS Reuse Companion: specification (0.4.1)
+# AMS Reuse Companion: specification (0.4.3)
 
 ## 1. Purpose
 Less friction when buying and selling second-hand. One user, his own devices, iCloud between them.
@@ -145,3 +145,12 @@ Reading the pages of Blocket, Marketplace or other sites: never.
 ## Boxes round every field (0.4.2)
 
 Every typed field uses `SeenFieldStyle` (`App/Sources/SeenBox.swift`): a filled box with a thin frame, the same on iPhone, iPad and Mac, day and night. The shared row `Field` (icon, coloured name, box under it) sets it for its content; the message fields and the two fields of "Add a site" set it themselves. Typing starts at the left edge.
+
+## Search in long pick lists (0.4.3)
+
+- `Shared/SearchPick.swift` is the shared list, copied unchanged from AMS-Claude-Rules (app and Share page).
+- PARAGON project (item page `item-project`, task page `task-project`): same choices in the same order: "None, tasks go to the Inbox" (pinned), then a project chosen earlier that this device does not list, then PARAGON's list (`ParagonProjects.choices`). Popover on Mac and iPad, sheet on iPhone. While it is open on the task page, Cancel and Send wait.
+- My list: with more than 12 items a search field (`list-search`) stands on top and has the cursor. It filters by name the way the shared list does (capitals and accents do not matter, names beginning with the words first). Return opens the first hit. With 12 or fewer nothing changes.
+- Share › Reuse: with more than 12 items the radio rows become one "Item" row (`share-item`) that opens the list; the item changed last is still chosen at start.
+- Not changed: the menus for site, kind, buyer and how the ad stands (short lists).
+- Tests: `Tests/SearchPickTests.swift` (no app needed), `ParagonChoicesTests` in Core, screen test `testFindingAProject`.

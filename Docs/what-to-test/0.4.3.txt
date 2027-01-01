@@ -1,0 +1,1 @@
+0.4.3: Choose a PARAGON project under More details: the list now has a search on top. With more than twelve items, My list and Share > Reuse have a search too.

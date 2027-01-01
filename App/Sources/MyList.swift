@@ -10,6 +10,10 @@ struct MyListSheet: View {
     @Environment(\.colorScheme) private var scheme
     @State private var removing: Thing?
     @State private var lines: [String: Line] = [:]
+    @State private var typed = ""
+    @FocusState private var searchFocused: Bool
+    /// The cursor is put into the search once, when the list opens: not again when the row scrolls back.
+    @State private var cursorGiven = false
 
     private struct Line: Equatable { var best: Int?; var ads: Int; var at: Date? }
     private struct Input: Equatable { var thing: Thing; var finds: [Find]; var marks: [String: Mark]; var at: Date?; var count = 0 }
@@ -39,7 +43,24 @@ struct MyListSheet: View {
                             .mainButton().buttonBorderShape(.capsule).allowsHitTesting(market.checking == nil).listRowInsets(EdgeInsets()).listRowBackground(Color.clear).accessibilityIdentifier("list-check")
                         }
                     }
-                    Section { ForEach(things) { t in row(t, isNow: t.id == now) } }
+                    // With many items: search on top, ready to type in.
+                    let shown = shownThings(things)
+                    if things.count > 12 {
+                        Section {
+                            HStack(spacing: 6) {
+                                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                                TextField("Search by name", text: $typed, prompt: Text("Search by name")).textFieldStyle(.seen).labelsHidden().autocorrectionDisabled()
+                                    .focused($searchFocused).onSubmit { if !typed.trimmed.isEmpty, let first = shown.first { desk.pick(first.id); dismiss() } }
+                                    .accessibilityIdentifier("list-search")
+                                    .onAppear { if !cursorGiven { cursorGiven = true; searchFocused = true } }
+                            }
+                            .tightRow()
+                        }
+                    }
+                    Section {
+                        ForEach(shown) { t in row(t, isNow: t.id == now) }
+                        if shown.isEmpty { Text("Nothing has \u{201C}\(typed.trimmed)\u{201D} in it.").foregroundStyle(.secondary).accessibilityIdentifier("list-none") }
+                    }
                 }
             }
             .tightPage().navigationTitle("My list").inlineTitle()
@@ -59,6 +80,12 @@ struct MyListSheet: View {
             Button("Remove", role: .destructive) { desk.remove(store, market, t.id) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("It and the ads you added to it go away on all your devices. Settings can put them back.") }
+    }
+
+    private func shownThings(_ things: [Thing]) -> [Thing] {
+        guard things.count > 12 else { return things }
+        let byID = Dictionary(things.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return PickSearch.hits(typed, in: things.map { PickItem(id: $0.id, name: $0.title) }).compactMap { byID[$0.id] }
     }
 
     private func line(_ t: Thing) -> Line {

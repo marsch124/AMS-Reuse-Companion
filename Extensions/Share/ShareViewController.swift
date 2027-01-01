@@ -31,6 +31,8 @@ private struct SharePage: View {
     @State private var items: [Shared.Item] = []
     @State private var chosen = ""
     @State private var failed = false
+    /// The item list is open: Escape and Enter are its, not the page's.
+    @State private var listOpen = false
     private let blue = Color(red: 0x25 / 255, green: 0x63 / 255, blue: 0xEB / 255)
 
     var body: some View {
@@ -42,7 +44,11 @@ private struct SharePage: View {
                         Section { Text(text).font(.subheadline).lineLimit(4) } header: { Text("The ad").textCase(nil) }
                         Section {
                             if items.isEmpty { Text("It starts a new item in Reuse.").foregroundStyle(.secondary) }
-                            ForEach(items) { i in
+                            if items.count > 12 {
+                                // Many items: the list with a search on top.
+                                SearchPickButton(title: "Item", items: items.map { PickItem(id: $0.id, name: $0.title) }, chosen: [chosen], tint: blue, key: "share-item", isOpen: $listOpen) { chosen = $0 }
+                            }
+                            ForEach(items.count > 12 ? [] : items) { i in
                                 Button { chosen = i.id } label: {
                                     HStack(spacing: 10) { Image(systemName: chosen == i.id ? "largecircle.fill.circle" : "circle").foregroundStyle(chosen == i.id ? blue : .secondary); Text(i.title).foregroundStyle(.primary); Spacer(minLength: 0) }.contentShape(Rectangle())
                                 }.accessibilityAddTraits(chosen == i.id ? .isSelected : [])
@@ -53,9 +59,9 @@ private struct SharePage: View {
             }
             .navigationTitle("Add to Reuse").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel, action: close) }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel", role: .cancel, action: close).disabled(listOpen) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { Text("Save").foregroundStyle(.white) }.buttonStyle(.borderedProminent).tint(blue).allowsHitTesting(text?.isEmpty == false).accessibilityIdentifier("share-save")
+                    Button { save() } label: { Text("Save").foregroundStyle(.white) }.buttonStyle(.borderedProminent).tint(blue).allowsHitTesting(text?.isEmpty == false).disabled(listOpen).accessibilityIdentifier("share-save")
                 }
             }
         }

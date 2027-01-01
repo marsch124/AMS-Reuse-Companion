@@ -153,3 +153,21 @@ final class ReuseUITests: XCTestCase {
         XCTAssertTrue(el(app, "sale-got").waitForExistence(timeout: 10))
     }
 }
+
+extension ReuseUITests {
+    /// The project is found by typing in the list, and then stands on the item.
+    func testFindingAProject() {
+        let app = XCUIApplication(); app.launchArguments = ["-demo"]; app.launch()
+        let q = { (id: String) in app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(q("item-more").waitForExistence(timeout: 30)); q("item-more").tap()
+        let button = app.buttons["item-project"]
+        for _ in 0..<8 where !(button.exists && button.isHittable) { app.swipeUp(velocity: .slow) }
+        button.tap()
+        let search = q("item-project-search")
+        XCTAssertTrue(search.waitForExistence(timeout: 10)); search.typeText("gara")
+        XCTAssertFalse(q("item-project-row-Summer on the balcony").exists)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "project-list"; shot.lifetime = .keepAlways; add(shot)
+        q("item-project-row-Empty the garage").tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "item-project", "Empty the garage")).firstMatch.waitForExistence(timeout: 10))
+    }
+}

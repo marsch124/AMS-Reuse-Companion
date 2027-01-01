@@ -97,9 +97,9 @@ struct ItemScreen: View {
                     }
                 }
                 if paragon.state == .ready {
-                    Field(name: "PARAGON project", symbol: "folder.fill", colour: Theme.paragon) { ProjectPicker(projectID: thing.projectID, title: thing.projectTitle) { id, title in
+                    Field(name: "PARAGON project", symbol: "folder.fill", colour: Theme.paragon) { ProjectPicker(projectID: thing.projectID, title: thing.projectTitle, key: "item-project") { id, title in
                         desk.edit(store) { $0.projectID = id; $0.projectTitle = title }
-                    }.accessibilityIdentifier("item-project") }
+                    } }
                 }
                 }
                 }
@@ -270,25 +270,17 @@ struct NumberField: View {
 struct ProjectPicker: View {
     var projectID: String?
     var title: String
+    var key: String
+    /// Tells a page with Cancel and Save that the list is open.
+    var isOpen: Binding<Bool>? = nil
     var choose: (String?, String) -> Void
     @EnvironmentObject private var paragon: ParagonDoor
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        Picker("PARAGON project", selection: Binding(get: { projectID ?? "" }, set: { id in
+        SearchPickButton(title: nil, items: ParagonProjects.choices(paragon.projects, chosen: projectID, title: title).map { PickItem(id: $0.id, name: $0.title, pinned: $0.id.isEmpty) },
+                         chosen: [projectID ?? ""], tint: Theme.ink(Theme.paragon, scheme), key: key, isOpen: isOpen) { id in
             choose(id.isEmpty ? nil : id, paragon.projects.first { $0.id == id }?.title ?? (id.isEmpty ? "" : title))
-        })) {
-            Text("None, tasks go to the Inbox").tag("")
-            // Chosen on another device, or finished in PARAGON since: still shown, never lost.
-            if let projectID, !paragon.projects.contains(where: { $0.id == projectID }) { Text(title.isEmpty ? "Chosen earlier" : title).tag(projectID) }
-            ForEach(paragon.projects) { Text($0.title).tag($0.id) }
         }
-        .pickerStyle(.menu).tint(Theme.ink(Theme.paragon, scheme))
-        #if os(iOS)
-        // The menu brings its own margin; without this it stands to the right of every other field.
-        .padding(.leading, -12).padding(.vertical, -7)
-        #else
-        .padding(.leading, -12)
-        #endif
     }
 }
 
